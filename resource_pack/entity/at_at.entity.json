@@ -21,13 +21,43 @@
         "head_track": "animation.atat.head_track",
         "recoil_left": "animation.atat.recoil_left",
         "recoil_right": "animation.atat.recoil_right",
+        "procedural_ik": "animation.at_at.procedural_ik",
         "general": "controller.animation.atat.general",
         "weapons": "controller.animation.atat.weapons"
       },
       "scripts": {
+        "initialize": [
+          "v.ik_bdy = 0.0;",
+          "v.ik_d_fl = 196.0;",
+          "v.ik_d_fr = 196.0;",
+          "v.ik_d_bl = 196.0;",
+          "v.ik_d_br = 196.0;"
+        ],
+        "pre_animation": [
+          "v.ik_bp = q.property('atat:body_pitch');",
+          "v.ik_br = q.property('atat:body_roll');",
+          "v.ik_sbp = math.sin(v.ik_bp);",
+          "v.ik_cbp = math.cos(v.ik_bp);",
+          "v.ik_sbr = math.sin(v.ik_br);",
+          "v.ik_cbr = math.cos(v.ik_br);",
+          "v.ik_hfl = (2.0 * v.ik_cbp - 56.0 * v.ik_sbp) * v.ik_cbr - 42.0 * v.ik_sbr - 2.0;",
+          "v.ik_hfr = (2.0 * v.ik_cbp - 56.0 * v.ik_sbp) * v.ik_cbr + 42.0 * v.ik_sbr - 2.0;",
+          "v.ik_hbl = (2.0 * v.ik_cbp + 60.0 * v.ik_sbp) * v.ik_cbr - 42.0 * v.ik_sbr - 2.0;",
+          "v.ik_hbr = (2.0 * v.ik_cbp + 60.0 * v.ik_sbp) * v.ik_cbr + 42.0 * v.ik_sbr - 2.0;",
+          "v.ik_nfl = q.property('atat:foot_fl_y') * 16.0 - v.ik_hfl;",
+          "v.ik_nfr = q.property('atat:foot_fr_y') * 16.0 - v.ik_hfr;",
+          "v.ik_nbl = q.property('atat:foot_bl_y') * 16.0 - v.ik_hbl;",
+          "v.ik_nbr = q.property('atat:foot_br_y') * 16.0 - v.ik_hbr;",
+          "v.ik_bdy = q.property('atat:is_collapsed') ? 0.0 : math.clamp(math.min(math.min(v.ik_nfl, v.ik_nfr), math.min(v.ik_nbl, v.ik_nbr)), -64.0, 48.0);",
+          "v.ik_d_fl = math.clamp(196.0 + v.ik_bdy + v.ik_hfl - q.property('atat:foot_fl_y') * 16.0, 56.0, 196.0);",
+          "v.ik_d_fr = math.clamp(196.0 + v.ik_bdy + v.ik_hfr - q.property('atat:foot_fr_y') * 16.0, 56.0, 196.0);",
+          "v.ik_d_bl = math.clamp(196.0 + v.ik_bdy + v.ik_hbl - q.property('atat:foot_bl_y') * 16.0, 56.0, 196.0);",
+          "v.ik_d_br = math.clamp(196.0 + v.ik_bdy + v.ik_hbr - q.property('atat:foot_br_y') * 16.0, 56.0, 196.0);"
+        ],
         "animate": [
           "general",
-          { "head_track": "query.property('atat:state') == 0" },
+          { "procedural_ik": "!q.property('atat:is_collapsed')" },
+          { "head_track": "query.property('atat:state') == 0 && !q.property('atat:is_collapsed')" },
           "weapons"
         ]
       },

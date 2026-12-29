@@ -30,6 +30,47 @@
           "range": [0, 3],
           "default": 0,
           "client_sync": true
+        },
+        "atat:foot_fl_y": {
+          "type": "float",
+          "range": [-6.0, 6.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:foot_fr_y": {
+          "type": "float",
+          "range": [-6.0, 6.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:foot_bl_y": {
+          "type": "float",
+          "range": [-6.0, 6.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:foot_br_y": {
+          "type": "float",
+          "range": [-6.0, 6.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:body_pitch": {
+          "type": "float",
+          "range": [-35.0, 35.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:body_roll": {
+          "type": "float",
+          "range": [-25.0, 25.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:is_collapsed": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },

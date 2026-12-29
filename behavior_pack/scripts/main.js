@@ -92,17 +92,41 @@ const STEP_SEQUENCE = [
   { id: "fl", label: "Front-Left",  fwd:  1.625, right: -2.625, impactTick: 125 },
 ];
 
+// Phase 6: Procedural Terrain-Adapting Legs (2-Bone IK) tuning
+const IK_UPDATE_INTERVAL_TICKS = 2;
+const IK_HIP_HEIGHT_BLOCKS = 13.5;          // 216 geo units / 16
+const IK_RAYCAST_ABOVE_HIP = 6.0;           // Start ray +6 blocks above hip height
+const IK_RAYCAST_BELOW_FEET = 8.0;          // Cast down to -8 blocks below feet
+const IK_FOOT_Y_MIN = -6.0;
+const IK_FOOT_Y_MAX = 6.0;
+const IK_BODY_PITCH_MIN = -35.0;
+const IK_BODY_PITCH_MAX = 35.0;
+const IK_BODY_ROLL_MIN = -25.0;
+const IK_BODY_ROLL_MAX = 25.0;
+const IK_WHEELBASE_BLOCKS = 7.5;            // Front Z=-6 to Rear Z=+114 (120u = 7.5 blk)
+const IK_TRACK_WIDTH_BLOCKS = 5.25;         // Left X=+42 to Right X=-42 (84u = 5.25 blk)
+const IK_FOOT_LERP = 0.28;                  // Exponential damping for foot heights
+const IK_BODY_LERP = 0.20;                  // Exponential damping for hull pitch/roll
+const IK_SYNC_EPSILON = 0.02;
+
+const IK_LEG_PROBES = [
+  { key: "fl", prop: "atat:foot_fl_y", fwd:  0.375, right: -2.625 },
+  { key: "fr", prop: "atat:foot_fr_y", fwd:  0.375, right:  2.625 },
+  { key: "bl", prop: "atat:foot_bl_y", fwd: -7.125, right: -2.625 },
+  { key: "br", prop: "atat:foot_br_y", fwd: -7.125, right:  2.625 },
+];
+
 // Multi-part Hitbox Layout (upright + downed ground-level overrides so exposed neck is reachable!)
 const HITBOX_PARTS = [
-  { key: "hull_front",  typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_body", fwd: -0.55,  right:  0.0,   y: 14.0, downFwd:  3.0,  downRight:  0.0, downY: 2.2, halfW: 2.75, height: 7.5 },
-  { key: "hull_rear",   typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_body", fwd: -6.20,  right:  0.0,   y: 14.0, downFwd: -3.0,  downRight:  0.0, downY: 5.2, halfW: 2.75, height: 7.5 },
-  { key: "hull_head",   typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_head", fwd:  6.65,  right:  0.0,   y: 14.8, downFwd: 10.0,  downRight:  0.0, downY: 0.6, halfW: 1.60, height: 4.4 },
+  { key: "hull_front",  typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_body", fwd: -0.55,  right:  0.0,   y: 14.0, downFwd:  3.0,  downRight:  0.0, downY: 2.4, halfW: 2.75, height: 7.5 },
+  { key: "hull_rear",   typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_body", fwd: -6.20,  right:  0.0,   y: 14.0, downFwd: -3.0,  downRight:  0.0, downY: 5.0, halfW: 2.75, height: 7.5 },
+  { key: "hull_head",   typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_head", fwd:  6.65,  right:  0.0,   y: 14.8, downFwd:  9.8,  downRight:  0.0, downY: 0.5, halfW: 1.60, height: 4.4 },
   { key: "hull_leg_fl", typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_leg",  fwd:  0.375, right: -2.625, y:  0.0, downFwd:  2.0,  downRight: -3.2, downY: 0.0, halfW: 0.90, height: 13.2 },
   { key: "hull_leg_fr", typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_leg",  fwd:  0.375, right:  2.625, y:  0.0, downFwd:  2.0,  downRight:  3.2, downY: 0.0, halfW: 0.90, height: 13.2 },
   { key: "hull_leg_bl", typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_leg",  fwd: -7.125, right: -2.625, y:  0.0, downFwd: -5.2,  downRight: -3.2, downY: 0.0, halfW: 0.90, height: 13.2 },
   { key: "hull_leg_br", typeId: HITBOX_HULL_ID,       sizeEvent: "atat:size_leg",  fwd: -7.125, right:  2.625, y:  0.0, downFwd: -5.2,  downRight:  3.2, downY: 0.0, halfW: 0.90, height: 13.2 },
-  { key: "neck",        typeId: HITBOX_NECK_ID,       sizeEvent: null,             fwd:  3.60,  right:  0.0,   y: 15.4, downFwd:  7.0,  downRight:  0.0, downY: 1.8, halfW: 1.30, height: 2.8 },
-  { key: "underbelly",  typeId: HITBOX_UNDERBELLY_ID, sizeEvent: null,             fwd: -3.55,  right:  0.0,   y: 11.4, downFwd:  0.2,  downRight:  0.0, downY: 1.0, halfW: 1.80, height: 2.2 },
+  { key: "neck",        typeId: HITBOX_NECK_ID,       sizeEvent: null,             fwd:  3.60,  right:  0.0,   y: 15.4, downFwd:  6.8,  downRight:  0.0, downY: 2.2, halfW: 1.30, height: 2.8 },
+  { key: "underbelly",  typeId: HITBOX_UNDERBELLY_ID, sizeEvent: null,             fwd: -3.55,  right:  0.0,   y: 11.4, downFwd:  0.2,  downRight:  0.0, downY: 1.5, halfW: 1.80, height: 2.2 },
 ];
 
 const PART_BY_KEY = new Map(HITBOX_PARTS.map((p) => [p.key, p]));
@@ -406,6 +430,199 @@ function sweepOrphanHitboxes(dim) {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 6: Procedural Terrain-Adapting Legs (Raycast + Entity Properties)
+// ---------------------------------------------------------------------------
+function isTerrainRaycastIgnored(typeId) {
+  if (!typeId) return true;
+  if (NON_SOLID_SURFACE.has(typeId)) return true;
+  if (
+    typeId === "minecraft:snow_layer" ||
+    typeId === "minecraft:powder_snow" ||
+    typeId === "minecraft:waterlily" ||
+    typeId === "minecraft:lily_pad" ||
+    typeId === "minecraft:moss_carpet" ||
+    typeId === "minecraft:pale_moss_carpet" ||
+    typeId === "minecraft:carpet" ||
+    typeId === "minecraft:sculk_vein" ||
+    typeId === "minecraft:glow_lichen"
+  ) {
+    return true;
+  }
+  if (
+    typeId.endsWith("_carpet") ||
+    typeId.endsWith("_leaves") ||
+    typeId.endsWith("_sapling") ||
+    typeId.endsWith("_tulip") ||
+    typeId.endsWith("_flower") ||
+    typeId.endsWith("_grass") ||
+    typeId.endsWith("_fern")
+  ) {
+    return true;
+  }
+  if (CRUSHABLE_EXACT.has(typeId)) return true;
+  return false;
+}
+
+function raycastTerrainFootY(dimension, wx, wz, baseY) {
+  let maxWorldY = 319.5;
+  let minWorldY = -64.0;
+  try {
+    const hr = dimension.heightRange;
+    if (hr) {
+      maxWorldY = hr.max - 0.5;
+      minWorldY = hr.min;
+    }
+  } catch {
+    // Use standard Overworld defaults.
+  }
+
+  let curY = Math.min(maxWorldY, baseY + IK_HIP_HEIGHT_BLOCKS + IK_RAYCAST_ABOVE_HIP);
+  const floorY = Math.max(minWorldY, baseY - IK_RAYCAST_BELOW_FEET);
+  const downDir = { x: 0, y: -1, z: 0 };
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const remaining = curY - floorY;
+    if (remaining <= 0.1) break;
+
+    let hit;
+    try {
+      hit = dimension.getBlockFromRay(
+        { x: wx, y: curY, z: wz },
+        downDir,
+        {
+          maxDistance: remaining,
+          includeLiquidBlocks: false,
+          includePassableBlocks: false,
+        }
+      );
+    } catch {
+      return null; // Unloaded chunk or out-of-bounds: preserve previous smoothed height
+    }
+
+    if (!hit || !hit.block) {
+      // No solid block down to -8 blocks below feet (e.g., deep crater / ravine)
+      return IK_FOOT_Y_MIN;
+    }
+
+    const blk = hit.block;
+    if (isTerrainRaycastIgnored(blk.typeId)) {
+      curY = blk.location.y - 0.05;
+      continue;
+    }
+
+    const hitSurfaceY =
+      hit.faceLocation && Number.isFinite(hit.faceLocation.y)
+        ? blk.location.y + hit.faceLocation.y
+        : blk.location.y + 1.0;
+
+    return clamp(hitSurfaceY - baseY, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  }
+
+  return IK_FOOT_Y_MIN;
+}
+
+function syncIkFloatProperty(walker, state, key, propName, value, minVal, maxVal) {
+  let clamped = clamp(value, minVal, maxVal);
+  if (Math.abs(clamped) < IK_SYNC_EPSILON) clamped = 0.0;
+  const prev = state.syncedIk[key];
+  if (Math.abs(clamped - prev) > IK_SYNC_EPSILON || (clamped === 0.0 && prev !== 0.0)) {
+    state.syncedIk[key] = clamped;
+    try {
+      walker.setProperty(propName, Number(clamped.toFixed(3)));
+    } catch {
+      // Ignore if entity became invalid.
+    }
+  }
+}
+
+function setWalkerCollapsedProperty(walker, state, collapsed) {
+  state.isCollapsedProp = Boolean(collapsed);
+  try {
+    walker.setProperty("atat:is_collapsed", state.isCollapsedProp);
+  } catch {
+    // Ignore.
+  }
+}
+
+function resetWalkerTerrainIk(walker, state) {
+  state.ik.fl = 0.0;
+  state.ik.fr = 0.0;
+  state.ik.bl = 0.0;
+  state.ik.br = 0.0;
+  state.ik.bodyPitch = 0.0;
+  state.ik.bodyRoll = 0.0;
+  syncIkFloatProperty(walker, state, "fl", "atat:foot_fl_y", 0.0, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  syncIkFloatProperty(walker, state, "fr", "atat:foot_fr_y", 0.0, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  syncIkFloatProperty(walker, state, "bl", "atat:foot_bl_y", 0.0, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  syncIkFloatProperty(walker, state, "br", "atat:foot_br_y", 0.0, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  syncIkFloatProperty(walker, state, "bodyPitch", "atat:body_pitch", 0.0, IK_BODY_PITCH_MIN, IK_BODY_PITCH_MAX);
+  syncIkFloatProperty(walker, state, "bodyRoll", "atat:body_roll", 0.0, IK_BODY_ROLL_MIN, IK_BODY_ROLL_MAX);
+}
+
+function updateWalkerTerrainIK(walker, state) {
+  if (!walker || !walker.isValid) return;
+  if (state.isDying || state.tripState !== 0) return;
+
+  const dim = walker.dimension;
+  const loc = walker.location;
+  const basis = getWalkerBasis(walker.getRotation().y);
+
+  for (const probe of IK_LEG_PROBES) {
+    const worldXZ = localToWorld(loc, basis, probe.fwd, probe.right, 0);
+    const targetY = raycastTerrainFootY(dim, worldXZ.x, worldXZ.z, loc.y);
+    if (targetY !== null) {
+      const cur = state.ik[probe.key];
+      state.ik[probe.key] = clamp(cur + (targetY - cur) * IK_FOOT_LERP, IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+    }
+    syncIkFloatProperty(walker, state, probe.key, probe.prop, state.ik[probe.key], IK_FOOT_Y_MIN, IK_FOOT_Y_MAX);
+  }
+
+  // Natural hull pitch (front pair vs back pair) and roll (left pair vs right pair)
+  // Bedrock X-rot: negative = nose UP (front higher), positive = nose DOWN (front lower)
+  // Bedrock Z-rot: negative = left UP / right DOWN (left higher), positive = left DOWN / right UP
+  const frontAvg = 0.5 * (state.ik.fl + state.ik.fr);
+  const backAvg = 0.5 * (state.ik.bl + state.ik.br);
+  const leftAvg = 0.5 * (state.ik.fl + state.ik.bl);
+  const rightAvg = 0.5 * (state.ik.fr + state.ik.br);
+
+  const rawPitchDeg = -(Math.atan2(frontAvg - backAvg, IK_WHEELBASE_BLOCKS) * 180) / Math.PI;
+  const rawRollDeg = -(Math.atan2(leftAvg - rightAvg, IK_TRACK_WIDTH_BLOCKS) * 180) / Math.PI;
+
+  const targetPitch = clamp(rawPitchDeg, IK_BODY_PITCH_MIN, IK_BODY_PITCH_MAX);
+  const targetRoll = clamp(rawRollDeg, IK_BODY_ROLL_MIN, IK_BODY_ROLL_MAX);
+
+  state.ik.bodyPitch = clamp(
+    state.ik.bodyPitch + (targetPitch - state.ik.bodyPitch) * IK_BODY_LERP,
+    IK_BODY_PITCH_MIN,
+    IK_BODY_PITCH_MAX
+  );
+  state.ik.bodyRoll = clamp(
+    state.ik.bodyRoll + (targetRoll - state.ik.bodyRoll) * IK_BODY_LERP,
+    IK_BODY_ROLL_MIN,
+    IK_BODY_ROLL_MAX
+  );
+
+  syncIkFloatProperty(
+    walker,
+    state,
+    "bodyPitch",
+    "atat:body_pitch",
+    state.ik.bodyPitch,
+    IK_BODY_PITCH_MIN,
+    IK_BODY_PITCH_MAX
+  );
+  syncIkFloatProperty(
+    walker,
+    state,
+    "bodyRoll",
+    "atat:body_roll",
+    state.ik.bodyRoll,
+    IK_BODY_ROLL_MIN,
+    IK_BODY_ROLL_MAX
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Phase 5: Leg-Trip / Tow Cable Collapse & 4-Second Death Sequence
 // ---------------------------------------------------------------------------
 function clearTowCablesForWalker(walkerId) {
@@ -432,6 +649,8 @@ function triggerWalkerTrip(walker, state, causeLabel) {
   state.downedTicksRemaining = state.permanentlyDowned ? -1 : DOWNED_RECOVERY_TICKS;
 
   clearTowCablesForWalker(walker.id);
+  setWalkerCollapsedProperty(walker, state, true);
+  resetWalkerTerrainIk(walker, state);
 
   try {
     walker.triggerEvent("atat:halt_deploy");
@@ -600,6 +819,8 @@ function updateTripAndRecovery(walker, state) {
     state.recoverTicksRemaining -= 1;
     if (state.recoverTicksRemaining <= 0) {
       state.tripState = 0;
+      resetWalkerTerrainIk(walker, state);
+      setWalkerCollapsedProperty(walker, state, false);
       try {
         walker.setProperty("atat:state", 0);
         walker.triggerEvent(state.damageStage >= 2 ? "atat:set_speed_damaged_25" : "atat:set_speed_normal");
@@ -616,6 +837,8 @@ function startDeathSequence(walker, state) {
   state.deathTicks = DEATH_SEQUENCE_TICKS;
   state.tripState = 3;
   clearTowCablesForWalker(walker.id);
+  setWalkerCollapsedProperty(walker, state, true);
+  resetWalkerTerrainIk(walker, state);
 
   try {
     walker.triggerEvent("atat:halt_deploy");
@@ -1768,8 +1991,13 @@ function registerWalker(entity) {
     legExplosiveDamage: 0,
     isDying: false,
     deathTicks: 0,
+    // Phase 6 procedural terrain IK state
+    isCollapsedProp: false,
+    ik: { fl: 0.0, fr: 0.0, bl: 0.0, br: 0.0, bodyPitch: 0.0, bodyRoll: 0.0 },
+    syncedIk: { fl: 0.0, fr: 0.0, bl: 0.0, br: 0.0, bodyPitch: 0.0, bodyRoll: 0.0 },
   };
   trackedWalkers.set(entity.id, state);
+  setWalkerCollapsedProperty(entity, state, false);
   syncWalkerHitboxes(entity, state);
   updateProgressiveDamageState(entity, state);
 }
@@ -2246,6 +2474,11 @@ system.runInterval(() => {
 
     // 3. Multi-part hitbox synchronization
     syncWalkerHitboxes(walker, state);
+
+    // 3b. Procedural terrain-adapting legs (2-bone IK raycast + damped property sync every 2 ticks)
+    if (tick % IK_UPDATE_INTERVAL_TICKS === 0) {
+      updateWalkerTerrainIK(walker, state);
+    }
 
     // 4. Weapons systems (MS-1 Heavy Chin Cannons & FF-4 Cheek Blasters)
     updateWeapons(walker, state, target, inFiringArc);

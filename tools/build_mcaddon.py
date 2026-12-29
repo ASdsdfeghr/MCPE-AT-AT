@@ -19,6 +19,7 @@ Performs:
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import uuid
@@ -222,8 +223,104 @@ def validate_cross_references(bp_json: Dict[Path, Any], rp_json: Dict[Path, Any]
             f"BP/RP entity set mismatch: BP={sorted(bp_entities)} vs RP={sorted(rp_entities)}"
         )
 
+    # Validate BP entity property definitions (type, range, default)
+    bp_prop_defs: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for ident, bp_desc in bp_entities.items():
+        props = bp_desc.get("properties", {})
+        if len(props) > 32:
+            raise RuntimeError(f"Entity '{ident}' exceeds Bedrock 32-property limit ({len(props)})")
+        bp_prop_defs[ident] = props
+        for pname, pcfg in props.items():
+            ptype = pcfg.get("type")
+            pdef = pcfg.get("default")
+            if ptype in ("float", "int"):
+                prange = pcfg.get("range")
+                if not isinstance(prange, list) or len(prange) != 2 or prange[0] >= prange[1]:
+                    raise RuntimeError(f"Entity '{ident}' property '{pname}' has invalid range: {prange!r}")
+                if not (prange[0] <= pdef <= prange[1]):
+                    raise RuntimeError(
+                        f"Entity '{ident}' property '{pname}' default {pdef!r} outside range {prange!r}"
+                    )
+            elif ptype == "bool":
+                if not isinstance(pdef, bool):
+                    raise RuntimeError(f"Entity '{ident}' bool property '{pname}' has non-bool default {pdef!r}")
+
+    prop_ref_re = re.compile(r"\b(?:q|query)\.property\(\s*'([^']+)'\s*\)")
+    math_arity = {
+        "sin": 1, "cos": 1, "tan": 1, "asin": 1, "acos": 1, "atan": 1, "abs": 1, "sqrt": 1,
+        "floor": 1, "ceil": 1, "round": 1, "min": 2, "max": 2, "atan2": 2, "pow": 2, "mod": 2,
+        "clamp": 3, "lerp": 3,
+    }
+
+    def check_molang(expr: str, ctx: str, allowed_props: Dict[str, Dict[str, Any]]) -> None:
+        # Balanced parentheses & single quotes
+        depth = 0
+        in_sq = False
+        for ch in expr:
+            if ch == "'":
+                in_sq = not in_sq
+            elif not in_sq:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth < 0:
+                        raise RuntimeError(f"Unmatched ')' in Molang ({ctx}): {expr!r}")
+        if in_sq:
+            raise RuntimeError(f"Unclosed single quote in Molang ({ctx}): {expr!r}")
+        if depth != 0:
+            raise RuntimeError(f"Unbalanced parentheses in Molang ({ctx}): {expr!r}")
+
+        # Verify every q.property('...') exists with client_sync: true
+        for m in prop_ref_re.finditer(expr):
+            pname = m.group(1)
+            if pname not in allowed_props:
+                raise RuntimeError(f"Molang ({ctx}) references undeclared property '{pname}': {expr!r}")
+            if not allowed_props[pname].get("client_sync", False):
+                raise RuntimeError(f"Molang ({ctx}) references non-client_sync property '{pname}'")
+
+        # Verify math.<fn>(...) arities
+        for m in re.finditer(r"\bmath\.([a-z0-9_]+)\s*\(", expr):
+            fn = m.group(1)
+            if fn not in math_arity:
+                raise RuntimeError(f"Unknown Molang math function 'math.{fn}' ({ctx}): {expr!r}")
+            # Count top-level commas inside matching parens
+            start = m.end()
+            d = 1
+            commas = 0
+            has_arg = False
+            i = start
+            while i < len(expr) and d > 0:
+                c = expr[i]
+                if c == "(":
+                    d += 1
+                    has_arg = True
+                elif c == ")":
+                    d -= 1
+                elif c == "," and d == 1:
+                    commas += 1
+                elif not c.isspace() and d == 1:
+                    has_arg = True
+                i += 1
+            argc = (commas + 1) if has_arg else 0
+            if argc != math_arity[fn]:
+                raise RuntimeError(
+                    f"Molang math.{fn}() expects {math_arity[fn]} args, got {argc} ({ctx}): {expr!r}"
+                )
+
+    def walk_molang_strings(obj: Any, ctx: str, allowed_props: Dict[str, Dict[str, Any]]) -> None:
+        if isinstance(obj, str):
+            check_molang(obj, ctx, allowed_props)
+        elif isinstance(obj, list):
+            for idx, item in enumerate(obj):
+                walk_molang_strings(item, f"{ctx}[{idx}]", allowed_props)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                walk_molang_strings(v, f"{ctx}.{k}", allowed_props)
+
     for ident, rp_desc in rp_entities.items():
         ent_bones: set[str] = set()
+        ent_props = bp_prop_defs.get(ident, {})
         for gkey, gid in rp_desc.get("geometry", {}).items():
             if gid not in geo_bones:
                 raise RuntimeError(f"Client entity '{ident}' geometry.{gkey} references unknown '{gid}'")
@@ -234,16 +331,33 @@ def validate_cross_references(bp_json: Dict[Path, Any], rp_json: Dict[Path, Any]
             if not tex_path.is_file():
                 raise RuntimeError(f"Missing texture for '{ident}' ({tkey}): {tex_path.relative_to(ROOT_DIR)}")
 
+        scripts_block = rp_desc.get("scripts", {})
+        for skey in ("initialize", "pre_animation"):
+            for idx, stmt in enumerate(scripts_block.get(skey, [])):
+                check_molang(stmt, f"{ident}.scripts.{skey}[{idx}]", ent_props)
+        for idx, anim_entry in enumerate(scripts_block.get("animate", [])):
+            if isinstance(anim_entry, dict):
+                for akey, cond in anim_entry.items():
+                    if isinstance(cond, str):
+                        check_molang(cond, f"{ident}.scripts.animate[{idx}].{akey}", ent_props)
+
         for anim_key, anim_id in rp_desc.get("animations", {}).items():
             if anim_id.startswith("animation."):
                 if anim_id not in anim_doc:
                     raise RuntimeError(f"Animation '{anim_id}' ({anim_key}) not found for '{ident}'")
-                for bone in anim_doc[anim_id].get("bones", {}):
+                for bone, bcfg in anim_doc[anim_id].get("bones", {}).items():
                     if bone not in ent_bones:
                         raise RuntimeError(f"Animation '{anim_id}' references unknown bone '{bone}'")
+                    walk_molang_strings(bcfg, f"{anim_id}.{bone}", ent_props)
             elif anim_id.startswith("controller.animation."):
                 if anim_id not in ac_doc:
                     raise RuntimeError(f"Animation controller '{anim_id}' not found for '{ident}'")
+                for sname, scfg in ac_doc[anim_id].get("states", {}).items():
+                    for tidx, tr in enumerate(scfg.get("transitions", [])):
+                        if isinstance(tr, dict):
+                            for dst, cond in tr.items():
+                                if isinstance(cond, str):
+                                    check_molang(cond, f"{anim_id}.{sname}->({dst})[{tidx}]", ent_props)
 
         for rc_entry in rp_desc.get("render_controllers", []):
             rc_id = rc_entry if isinstance(rc_entry, str) else next(iter(rc_entry.keys()))
