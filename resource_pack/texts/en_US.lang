@@ -1,0 +1,4 @@
+pack.name=Imperial AT-AT Walker (RP)
+pack.description=True 1:1 lore-scale Imperial AT-AT Walker model, textures, and animations.
+entity.atat:imperial_walker.name=Imperial AT-AT Walker
+item.spawn_egg.entity.atat:imperial_walker.name=Spawn Imperial AT-AT Walker

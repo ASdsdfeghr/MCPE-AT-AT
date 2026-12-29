@@ -1,0 +1,4 @@
+pack.name=Imperial AT-AT Walker (BP)
+pack.description=True 1:1 lore-scale Imperial AT-AT Walker boss add-on.
+entity.atat:imperial_walker.name=Imperial AT-AT Walker
+item.spawn_egg.entity.atat:imperial_walker.name=Spawn Imperial AT-AT Walker

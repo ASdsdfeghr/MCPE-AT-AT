@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.atat.general": {
+      "initial_state": "idle",
+      "states": {
+        "idle": {
+          "animations": [
+            "idle"
+          ],
+          "blend_transition": 0.35,
+          "transitions": [
+            {
+              "walk": "query.ground_speed > 0.08"
+            }
+          ]
+        },
+        "walk": {
+          "animations": [
+            "walk"
+          ],
+          "blend_transition": 0.35,
+          "transitions": [
+            {
+              "idle": "query.ground_speed <= 0.04"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

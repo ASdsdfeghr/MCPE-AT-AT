@@ -1,0 +1,28 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Imperial AT-AT Walker (RP)",
+    "description": "True 1:1 lore-scale Imperial AT-AT Walker geometry, vanilla pixel-art textures, and animations.",
+    "uuid": "5948e104-c7ba-41d1-9982-86e4e05231c6",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 0]
+  },
+  "modules": [
+    {
+      "description": "Imperial AT-AT Walker Resources",
+      "type": "resources",
+      "uuid": "f050039f-9955-4885-8ec3-60e42ccda7c2",
+      "version": [1, 0, 0]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "7a47f7d1-747b-4c28-91ad-c80eeb83fae7",
+      "version": [1, 0, 0]
+    }
+  ],
+  "metadata": {
+    "authors": ["MCPE-AT-AT"],
+    "product_type": "addon"
+  }
+}

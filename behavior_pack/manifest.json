@@ -1,0 +1,40 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Imperial AT-AT Walker (BP)",
+    "description": "True 1:1 lore-scale Imperial All Terrain Armored Transport boss add-on for Minecraft Bedrock 26.70.",
+    "uuid": "7a47f7d1-747b-4c28-91ad-c80eeb83fae7",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 0]
+  },
+  "modules": [
+    {
+      "description": "Imperial AT-AT Walker Behavior Data",
+      "type": "data",
+      "uuid": "6e80794a-0eb6-4485-bfed-9cb78a857124",
+      "version": [1, 0, 0]
+    },
+    {
+      "description": "Imperial AT-AT Walker Boss Scripting",
+      "type": "script",
+      "language": "javascript",
+      "entry": "scripts/main.js",
+      "uuid": "a6635587-f26b-4c94-9d4a-520c528f9ba6",
+      "version": [1, 0, 0]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "5948e104-c7ba-41d1-9982-86e4e05231c6",
+      "version": [1, 0, 0]
+    },
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.5.0"
+    }
+  ],
+  "metadata": {
+    "authors": ["MCPE-AT-AT"],
+    "product_type": "addon"
+  }
+}
