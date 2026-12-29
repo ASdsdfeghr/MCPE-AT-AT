@@ -4,13 +4,15 @@ const ATAT_TYPE_ID = "atat:imperial_walker";
 const HITBOX_HULL_ID = "atat:hitbox_hull";
 const HITBOX_NECK_ID = "atat:hitbox_neck";
 const HITBOX_UNDERBELLY_ID = "atat:hitbox_underbelly";
+const DAMAGE_DECAL_ID = "atat:damage_decal";
 const HEAVY_LASER_ID = "atat:heavy_laser";
 const LIGHT_LASER_ID = "atat:light_laser";
+const TROOPER_BOLT_ID = "atat:trooper_bolt";
 const SNOWTROOPER_ID = "atat:snowtrooper";
 const TOW_CABLE_ITEM_ID = "atat:tow_cable";
 
 const HITBOX_TYPE_IDS = new Set([HITBOX_HULL_ID, HITBOX_NECK_ID, HITBOX_UNDERBELLY_ID]);
-const LASER_TYPE_IDS = new Set([HEAVY_LASER_ID, LIGHT_LASER_ID]);
+const LASER_TYPE_IDS = new Set([HEAVY_LASER_ID, LIGHT_LASER_ID, TROOPER_BOLT_ID]);
 const HOSTILE_TARGET_IDS = new Set([
   "minecraft:player",
   "minecraft:villager",
@@ -20,6 +22,11 @@ const HOSTILE_TARGET_IDS = new Set([
 
 const PROP_PARENT_ID = "atat:parent_id";
 const PROP_PART_KEY = "atat:part_key";
+
+const MAX_DECALS_PER_WALKER = 28;
+const BODY_PIVOT_GEO = { x: 0.0, y: 13.375, z: 3.25 }; // (0, 214, 52) / 16
+const TROOPER_BOLT_SPEED = 2.2;
+const TROOPER_BOLT_MAX_AGE_TICKS = 60; // 3.0 seconds auto-despawn
 
 const ANNOUNCE_RADIUS = 72;
 const SHAKE_RADIUS = 48;
@@ -218,6 +225,8 @@ const NON_SOLID_SURFACE = new Set([
 const trackedWalkers = new Map();
 /** @type {Map<string, { walkerId: string, partKey: string, typeId: string }>} */
 const hitboxOwnerMap = new Map();
+/** @type {Map<string, string>} */
+const decalOwnerMap = new Map();
 /** @type {Map<string, { entity: import("@minecraft/server").Entity, typeId: string, shooterId: string, ageTicks: number }>} */
 const activeLasers = new Map();
 /** @type {Map<string, { trooper: import("@minecraft/server").Entity, hatchPos: {x:number,y:number,z:number}, x: number, z: number, curY: number, groundY: number, tick: number }>} */
@@ -425,6 +434,330 @@ function sweepOrphanHitboxes(dim) {
           // Ignore.
         }
       }
+    }
+  }
+
+  // Sweep orphaned damage decals whose parent walker no longer exists
+  let decalList = [];
+  try {
+    decalList = dim.getEntities({ type: DAMAGE_DECAL_ID });
+  } catch {
+    return;
+  }
+  for (const dec of decalList) {
+    if (!dec || !dec.isValid) continue;
+    const ownerId = decalOwnerMap.get(dec.id);
+    if (ownerId) {
+      const ownerState = trackedWalkers.get(ownerId);
+      if (ownerState && ownerState.entity?.isValid && ownerState.decals.some((d) => d.entity?.id === dec.id)) {
+        continue;
+      }
+      decalOwnerMap.delete(dec.id);
+    }
+    try {
+      dec.remove();
+    } catch {
+      // Ignore.
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Phase 7: Procedural Localized Damage Decals (Body-Space Rigid Projection)
+// ---------------------------------------------------------------------------
+function despawnDecals(state) {
+  if (!state || !state.decals) return;
+  for (const entry of state.decals) {
+    if (entry.entity) {
+      decalOwnerMap.delete(entry.entity.id);
+      try {
+        if (entry.entity.isValid) entry.entity.remove();
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+  state.decals.length = 0;
+}
+
+function computeWalkerBodyPose(state) {
+  if (state.isDying || state.tripState === 1) {
+    const rawT =
+      state.isDying || state.collapseImpacted
+        ? 1.0
+        : clamp(1.0 - state.collapseImpactTicks / COLLAPSE_IMPACT_DELAY_TICKS, 0.0, 1.0);
+    const e = rawT * rawT * (3.0 - 2.0 * rawT);
+    return {
+      posX: 0.0,
+      posY: (-148.0 / 16.0) * e,
+      posZ: (-46.0 / 16.0) * e,
+      pitchDeg: 24.0 * e,
+      rollDeg: 1.0 * e,
+    };
+  }
+  if (state.tripState === 2) {
+    const e = clamp(state.recoverTicksRemaining / RECOVER_ANIM_TICKS, 0.0, 1.0);
+    return {
+      posX: 0.0,
+      posY: (-148.0 / 16.0) * e,
+      posZ: (-46.0 / 16.0) * e,
+      pitchDeg: 24.0 * e,
+      rollDeg: 1.0 * e,
+    };
+  }
+
+  // Upright: match exact scripts.pre_animation v.ik_bdy from at_at.entity.json
+  const bp = state.ik.bodyPitch;
+  const br = state.ik.bodyRoll;
+  const sbp = Math.sin((bp * Math.PI) / 180);
+  const cbp = Math.cos((bp * Math.PI) / 180);
+  const sbr = Math.sin((br * Math.PI) / 180);
+  const cbr = Math.cos((br * Math.PI) / 180);
+
+  const hfl = (2.0 * cbp - 56.0 * sbp) * cbr - 42.0 * sbr - 2.0;
+  const hfr = (2.0 * cbp - 56.0 * sbp) * cbr + 42.0 * sbr - 2.0;
+  const hbl = (2.0 * cbp + 60.0 * sbp) * cbr - 42.0 * sbr - 2.0;
+  const hbr = (2.0 * cbp + 60.0 * sbp) * cbr + 42.0 * sbr - 2.0;
+
+  const nfl = state.ik.fl * 16.0 - hfl;
+  const nfr = state.ik.fr * 16.0 - hfr;
+  const nbl = state.ik.bl * 16.0 - hbl;
+  const nbr = state.ik.br * 16.0 - hbr;
+  const bdyUnits = clamp(Math.min(Math.min(nfl, nfr), Math.min(nbl, nbr)), -64.0, 48.0);
+
+  return {
+    posX: 0.0,
+    posY: bdyUnits / 16.0,
+    posZ: 0.0,
+    pitchDeg: bp,
+    rollDeg: br,
+  };
+}
+
+function worldToBodyLocalGeo(walker, state, worldPos) {
+  const loc = walker.location;
+  const basis = getWalkerBasis(walker.getRotation().y);
+  const dx = worldPos.x - loc.x;
+  const dy = worldPos.y - loc.y;
+  const dz = worldPos.z - loc.z;
+
+  // Walker geo-aligned blocks: +gx=left(-right), +gy=up, +gz=back(-fwd)
+  const gx = -(dx * basis.rightX + dz * basis.rightZ);
+  const gy = dy;
+  const gz = -(dx * basis.fwdX + dz * basis.fwdZ);
+
+  const pose = computeWalkerBodyPose(state);
+  const rx = gx - BODY_PIVOT_GEO.x - pose.posX;
+  const ry = gy - BODY_PIVOT_GEO.y - pose.posY;
+  const rz = gz - BODY_PIVOT_GEO.z - pose.posZ;
+
+  // Inverse of Rz(roll) @ Rx(pitch) is Rx(-pitch) @ Rz(-roll)
+  const pRad = (pose.pitchDeg * Math.PI) / 180;
+  const rRad = (pose.rollDeg * Math.PI) / 180;
+  const cosP = Math.cos(pRad), sinP = Math.sin(pRad);
+  const cosR = Math.cos(rRad), sinR = Math.sin(rRad);
+
+  const x1 = rx * cosR - ry * sinR;
+  const y1 = rx * sinR + ry * cosR;
+  const ly = y1 * cosP - rz * sinP;
+  const lz = y1 * sinP + rz * cosP;
+
+  return { lx: x1, ly, lz };
+}
+
+function bodyLocalToWorldPose(walker, state, lx, ly, lz, nx, ny, nz) {
+  const loc = walker.location;
+  const yaw = walker.getRotation().y;
+  const basis = getWalkerBasis(yaw);
+  const pose = computeWalkerBodyPose(state);
+
+  const pRad = (pose.pitchDeg * Math.PI) / 180;
+  const rRad = (pose.rollDeg * Math.PI) / 180;
+  const cosP = Math.cos(pRad), sinP = Math.sin(pRad);
+  const cosR = Math.cos(rRad), sinR = Math.sin(rRad);
+
+  // Transform point by Rz(roll) @ Rx(pitch)
+  const py1 = ly * cosP + lz * sinP;
+  const pz1 = -ly * sinP + lz * cosP;
+  const px2 = lx * cosR + py1 * sinR;
+  const py2 = -lx * sinR + py1 * cosR;
+
+  const gx = BODY_PIVOT_GEO.x + pose.posX + px2;
+  const gy = BODY_PIVOT_GEO.y + pose.posY + py2;
+  const gz = BODY_PIVOT_GEO.z + pose.posZ + pz1;
+
+  const worldPos = {
+    x: loc.x + basis.fwdX * -gz + basis.rightX * -gx,
+    y: loc.y + gy,
+    z: loc.z + basis.fwdZ * -gz + basis.rightZ * -gx,
+  };
+
+  // Transform outward surface normal by Rz(roll) @ Rx(pitch)
+  const ny1 = ny * cosP + nz * sinP;
+  const nz1 = -ny * sinP + nz * cosP;
+  const gnx = nx * cosR + ny1 * sinR;
+  const gny = -nx * sinR + ny1 * cosR;
+  const gnz = nz1;
+
+  const wnx = basis.fwdX * -gnz + basis.rightX * -gnx;
+  const wny = clamp(gny, -1.0, 1.0);
+  const wnz = basis.fwdZ * -gnz + basis.rightZ * -gnx;
+
+  const horiz = Math.hypot(wnx, wnz);
+  const decalYaw = horiz > 0.001 ? (Math.atan2(-wnx, wnz) * 180) / Math.PI : yaw;
+  const decalPitch = clamp(-(Math.asin(wny) * 180) / Math.PI, -90.0, 90.0);
+
+  return { pos: worldPos, yaw: decalYaw, pitch: decalPitch };
+}
+
+function projectImpactOntoHullSurface(localPos, partKey) {
+  // Choose armor bounding box in body-pivot geo blocks (with clean face inset so decals never overhang)
+  let box;
+  if (partKey === "hull_head") {
+    box = { minX: -1.75, maxX: 1.75, minY: 1.25, maxY: 5.25, minZ: -11.5, maxZ: -8.0, inset: 0.35 };
+  } else {
+    box = { minX: -2.875, maxX: 2.875, minY: -1.25, maxY: 6.75, minZ: -6.125, maxZ: 6.5, inset: 0.45 };
+  }
+
+  let lx = clamp(localPos.lx, box.minX, box.maxX);
+  let ly = clamp(localPos.ly, box.minY, box.maxY);
+  let lz = clamp(localPos.lz, box.minZ, box.maxZ);
+
+  // Force specific faces for underbelly or side hip-fender leg hits
+  let face;
+  if (partKey === "underbelly") {
+    face = "down";
+  } else if (partKey === "hull_leg_fl" || partKey === "hull_leg_bl") {
+    face = "left";
+    ly = clamp(ly, -0.8, 2.2);
+  } else if (partKey === "hull_leg_fr" || partKey === "hull_leg_br") {
+    face = "right";
+    ly = clamp(ly, -0.8, 2.2);
+  } else {
+    const dists = [
+      { f: "left",  d: Math.abs(box.maxX - lx) },
+      { f: "right", d: Math.abs(lx - box.minX) },
+      { f: "up",    d: Math.abs(box.maxY - ly) },
+      { f: "down",  d: Math.abs(ly - box.minY) },
+      { f: "front", d: Math.abs(lz - box.minZ) },
+      { f: "back",  d: Math.abs(box.maxZ - lz) },
+    ];
+    dists.sort((a, b) => a.d - b.d);
+    face = dists[0].f;
+  }
+
+  const ins = box.inset;
+  let nx = 0, ny = 0, nz = 0;
+  if (face === "left") {
+    lx = box.maxX;
+    ly = clamp(ly, box.minY + ins, box.maxY - ins);
+    lz = clamp(lz, box.minZ + ins, box.maxZ - ins);
+    nx = 1;
+  } else if (face === "right") {
+    lx = box.minX;
+    ly = clamp(ly, box.minY + ins, box.maxY - ins);
+    lz = clamp(lz, box.minZ + ins, box.maxZ - ins);
+    nx = -1;
+  } else if (face === "up") {
+    ly = box.maxY;
+    lx = clamp(lx, box.minX + ins, box.maxX - ins);
+    lz = clamp(lz, box.minZ + ins, box.maxZ - ins);
+    ny = 1;
+  } else if (face === "down") {
+    ly = box.minY;
+    lx = clamp(lx, box.minX + ins, box.maxX - ins);
+    lz = clamp(lz, box.minZ + ins, box.maxZ - ins);
+    ny = -1;
+  } else if (face === "front") {
+    lz = box.minZ;
+    lx = clamp(lx, box.minX + ins, box.maxX - ins);
+    ly = clamp(ly, box.minY + ins, box.maxY - ins);
+    nz = -1;
+  } else {
+    lz = box.maxZ;
+    lx = clamp(lx, box.minX + ins, box.maxX - ins);
+    ly = clamp(ly, box.minY + ins, box.maxY - ins);
+    nz = 1;
+  }
+
+  return { lx, ly, lz, nx, ny, nz };
+}
+
+function attachDamageDecal(walker, state, worldImpactPos, partKey, decalType) {
+  if (!walker || !walker.isValid || state.isDying) return;
+  const dtype = clamp(Math.round(decalType), 0, 2);
+  const localRaw = worldToBodyLocalGeo(walker, state, worldImpactPos);
+  const proj = projectImpactOntoHullSurface(localRaw, partKey);
+  const worldPose = bodyLocalToWorldPose(walker, state, proj.lx, proj.ly, proj.lz, proj.nx, proj.ny, proj.nz);
+  const rollDeg = Number(((Math.random() * 360.0) - 180.0).toFixed(1));
+
+  // Enforce strict 28-decal FIFO cap per walker for locked 60 FPS performance
+  while (state.decals.length >= MAX_DECALS_PER_WALKER) {
+    const oldest = state.decals.shift();
+    if (oldest && oldest.entity) {
+      decalOwnerMap.delete(oldest.entity.id);
+      try {
+        if (oldest.entity.isValid) oldest.entity.remove();
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+
+  try {
+    const dec = walker.dimension.spawnEntity(DAMAGE_DECAL_ID, worldPose.pos);
+    dec.setProperty("atat:decal_type", dtype);
+    dec.setProperty("atat:decal_pitch", Number(worldPose.pitch.toFixed(2)));
+    dec.setProperty("atat:decal_roll", rollDeg);
+    dec.teleport(worldPose.pos, {
+      dimension: walker.dimension,
+      rotation: { x: 0, y: worldPose.yaw },
+      checkForBlocks: false,
+      keepVelocity: false,
+    });
+    state.decals.push({
+      entity: dec,
+      lx: proj.lx,
+      ly: proj.ly,
+      lz: proj.lz,
+      nx: proj.nx,
+      ny: proj.ny,
+      nz: proj.nz,
+      syncedPitch: worldPose.pitch,
+    });
+    decalOwnerMap.set(dec.id, walker.id);
+  } catch {
+    // Ignore transient spawn errors at chunk edges.
+  }
+}
+
+function syncWalkerDecals(walker, state) {
+  if (!state.decals || state.decals.length === 0) return;
+  const dim = walker.dimension;
+
+  for (let i = state.decals.length - 1; i >= 0; i--) {
+    const entry = state.decals[i];
+    const dec = entry.entity;
+    if (!dec || !dec.isValid || dec.dimension.id !== dim.id) {
+      if (dec) decalOwnerMap.delete(dec.id);
+      state.decals.splice(i, 1);
+      continue;
+    }
+
+    const worldPose = bodyLocalToWorldPose(walker, state, entry.lx, entry.ly, entry.lz, entry.nx, entry.ny, entry.nz);
+    try {
+      dec.teleport(worldPose.pos, {
+        dimension: dim,
+        rotation: { x: 0, y: worldPose.yaw },
+        checkForBlocks: false,
+        keepVelocity: false,
+      });
+      if (Math.abs(worldPose.pitch - entry.syncedPitch) > 0.25) {
+        entry.syncedPitch = worldPose.pitch;
+        dec.setProperty("atat:decal_pitch", Number(worldPose.pitch.toFixed(2)));
+      }
+    } catch {
+      // Ignore transient chunk boundary errors.
     }
   }
 }
@@ -949,6 +1282,7 @@ function updateDeathSequence(walker, state) {
 
     const walkerId = walker.id;
     despawnHitboxes(state);
+    despawnDecals(state);
     trackedWalkers.delete(walkerId);
 
     try {
@@ -1426,6 +1760,131 @@ function updateRappellingTroopers() {
   }
 }
 
+function initializeTrooperBolt(bolt) {
+  if (!bolt || !bolt.isValid) return;
+  const dim = bolt.dimension;
+  const proj = bolt.getComponent("minecraft:projectile");
+
+  // Resolve firing Snowtrooper (via projectile owner or nearest Snowtrooper within 2.8 blocks)
+  let shooter = proj?.owner;
+  if (!shooter || !shooter.isValid || shooter.typeId !== SNOWTROOPER_ID) {
+    try {
+      const nearby = dim.getEntities({
+        type: SNOWTROOPER_ID,
+        location: bolt.location,
+        maxDistance: 2.8,
+      });
+      if (nearby.length > 0) {
+        nearby.sort((a, b) => distSq(a.location, bolt.location) - distSq(b.location, bolt.location));
+        shooter = nearby[0];
+      }
+    } catch {
+      shooter = undefined;
+    }
+  }
+
+  let spawnPos = bolt.location;
+  let dirX = 0, dirY = 0, dirZ = 0;
+
+  try {
+    const vel = bolt.getVelocity();
+    const spd = Math.hypot(vel.x, vel.y, vel.z);
+    if (spd > 0.05) {
+      dirX = vel.x / spd;
+      dirY = vel.y / spd;
+      dirZ = vel.z / spd;
+    }
+  } catch {
+    // Fallback below.
+  }
+
+  if (shooter && shooter.isValid) {
+    const sLoc = shooter.location;
+    const sBasis = getWalkerBasis(shooter.getRotation().y);
+    // Exact E-11 rifle barrel tip: clear of the trooper's 0.6-wide hitbox, right hand barrel height
+    spawnPos = localToWorld(sLoc, sBasis, 0.85, 0.30, 1.38);
+
+    // Compute clean chest-height aim toward nearest hostile target if velocity was missing or aimed too low
+    let aimedTarget;
+    try {
+      const cands = dim.getEntities({ location: sLoc, maxDistance: 32.0 });
+      let bestScore = Infinity;
+      for (const ent of cands) {
+        if (!isValidHostileTarget(ent, dim.id)) continue;
+        const tx = ent.location.x - spawnPos.x;
+        const tz = ent.location.z - spawnPos.z;
+        const d = Math.hypot(tx, tz);
+        if (d < 0.2) continue;
+        const dot = (tx * sBasis.fwdX + tz * sBasis.fwdZ) / d;
+        if (dot < 0.35) continue; // Only targets within forward firing cone
+        const score = d - dot * 4.0;
+        if (score < bestScore) {
+          bestScore = score;
+          aimedTarget = ent;
+        }
+      }
+    } catch {
+      aimedTarget = undefined;
+    }
+
+    if (aimedTarget && aimedTarget.isValid) {
+      const tx = aimedTarget.location.x - spawnPos.x;
+      const ty = (aimedTarget.location.y + 1.15) - spawnPos.y;
+      const tz = aimedTarget.location.z - spawnPos.z;
+      const dist = Math.max(0.1, Math.hypot(tx, ty, tz));
+      dirX = tx / dist;
+      dirY = ty / dist;
+      dirZ = tz / dist;
+    } else if (Math.hypot(dirX, dirY, dirZ) < 0.05) {
+      try {
+        const vd = shooter.getViewDirection();
+        const vlen = Math.max(0.01, Math.hypot(vd.x, vd.y, vd.z));
+        dirX = vd.x / vlen;
+        dirY = vd.y / vlen;
+        dirZ = vd.z / vlen;
+      } catch {
+        dirX = sBasis.fwdX;
+        dirY = 0;
+        dirZ = sBasis.fwdZ;
+      }
+    }
+
+    try {
+      bolt.teleport(spawnPos, { dimension: dim, checkForBlocks: false, keepVelocity: false });
+      if (proj) {
+        proj.owner = shooter;
+        proj.shoot(
+          { x: dirX * TROOPER_BOLT_SPEED, y: dirY * TROOPER_BOLT_SPEED, z: dirZ * TROOPER_BOLT_SPEED },
+          { uncertainty: 0 }
+        );
+      }
+    } catch {
+      // Ignore transient spawn error.
+    }
+
+    // Brief red muzzle flash + crisp E-11 blaster pew sound
+    try {
+      dim.spawnParticle("minecraft:redstone_ore_dust_particle", spawnPos);
+      dim.spawnParticle("minecraft:basic_flame_particle", spawnPos);
+      dim.playSound("atat.weapon.trooper_blaster", {
+        location: spawnPos,
+        volume: 1.05,
+        pitch: 1.28 + Math.random() * 0.16,
+      });
+    } catch {
+      // Ignore.
+    }
+  }
+
+  activeLasers.set(bolt.id, {
+    entity: bolt,
+    typeId: TROOPER_BOLT_ID,
+    shooterId: shooter?.id ?? "",
+    ageTicks: 0,
+    maxAgeTicks: TROOPER_BOLT_MAX_AGE_TICKS,
+  });
+}
+
 function updateActiveLaserTrails() {
   for (const [id, laser] of activeLasers) {
     const ent = laser.entity;
@@ -1435,7 +1894,8 @@ function updateActiveLaserTrails() {
     }
 
     laser.ageTicks += 1;
-    if (laser.ageTicks > 85) {
+    const maxAge = laser.maxAgeTicks ?? 85;
+    if (laser.ageTicks > maxAge) {
       try {
         ent.remove();
       } catch {
@@ -1451,6 +1911,10 @@ function updateActiveLaserTrails() {
       if (laser.typeId === HEAVY_LASER_ID) {
         dim.spawnParticle("minecraft:basic_smoke_particle", loc);
         dim.spawnParticle("minecraft:basic_flame_particle", loc);
+      } else if (laser.typeId === TROOPER_BOLT_ID) {
+        if (laser.ageTicks % 2 === 0) {
+          dim.spawnParticle("minecraft:redstone_ore_dust_particle", loc);
+        }
       } else if (laser.ageTicks % 2 === 0) {
         dim.spawnParticle("minecraft:basic_smoke_particle", loc);
       }
@@ -1687,6 +2151,7 @@ function triggerUnderbellyCritical(walker, state, sourceEntity) {
   }
 
   applyStompCameraShake(dim, blastPos, 1.35);
+  attachDamageDecal(walker, state, blastPos, "underbelly", 2);
   notifyNearbyActionBar(
     dim,
     blastPos,
@@ -1995,6 +2460,8 @@ function registerWalker(entity) {
     isCollapsedProp: false,
     ik: { fl: 0.0, fr: 0.0, bl: 0.0, br: 0.0, bodyPitch: 0.0, bodyRoll: 0.0 },
     syncedIk: { fl: 0.0, fr: 0.0, bl: 0.0, br: 0.0, bodyPitch: 0.0, bodyRoll: 0.0 },
+    // Phase 7 localized damage decals (FIFO max 28)
+    decals: [],
   };
   trackedWalkers.set(entity.id, state);
   setWalkerCollapsedProperty(entity, state, false);
@@ -2007,6 +2474,7 @@ function unregisterWalkerById(entityId) {
   if (!state) return;
   clearTowCablesForWalker(entityId);
   despawnHitboxes(state);
+  despawnDecals(state);
   trackedWalkers.delete(entityId);
 }
 
@@ -2082,6 +2550,8 @@ world.afterEvents.entitySpawn.subscribe(({ entity }) => {
         }
       }
     }
+  } else if (entity.typeId === TROOPER_BOLT_ID && !activeLasers.has(entity.id)) {
+    initializeTrooperBolt(entity);
   } else if (entity.typeId === LIGHT_LASER_ID && !activeLasers.has(entity.id)) {
     activeLasers.set(entity.id, { entity, typeId: LIGHT_LASER_ID, shooterId: "", ageTicks: 0 });
   }
@@ -2151,6 +2621,23 @@ function handleLaserImpact(dimension, hitPos, projectile, source) {
     } catch {
       // Ignore.
     }
+  } else if (typeId === TROOPER_BOLT_ID) {
+    // Crisp small red spark + smoke puff on E-11 bolt impact
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2;
+      const p = {
+        x: hitPos.x + Math.cos(ang) * 0.18,
+        y: hitPos.y + 0.08 + (i % 2) * 0.1,
+        z: hitPos.z + Math.sin(ang) * 0.18,
+      };
+      try {
+        dimension.spawnParticle("minecraft:redstone_ore_dust_particle", p);
+        if (i % 2 === 0) dimension.spawnParticle("minecraft:basic_smoke_particle", p);
+        if (i === 0) dimension.spawnParticle("minecraft:electric_spark_particle", hitPos);
+      } catch {
+        // Ignore.
+      }
+    }
   }
 }
 
@@ -2164,7 +2651,13 @@ world.afterEvents.projectileHitEntity.subscribe(({ dimension, location, projecti
   try {
     const hitInfo = getEntityHit?.();
     const hitEnt = hitInfo?.entity;
-    if (hitEnt && (hitEnt.typeId === ATAT_TYPE_ID || HITBOX_TYPE_IDS.has(hitEnt.typeId))) {
+    if (
+      hitEnt &&
+      (hitEnt.typeId === ATAT_TYPE_ID ||
+        HITBOX_TYPE_IDS.has(hitEnt.typeId) ||
+        hitEnt.typeId === DAMAGE_DECAL_ID ||
+        (projectile.typeId === TROOPER_BOLT_ID && hitEnt.typeId === SNOWTROOPER_ID))
+    ) {
       return;
     }
   } catch {
@@ -2276,10 +2769,24 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) =>
   const fxPos = computeImpactFxPos(hurtEntity, partSpec, attacker, projectile);
   const now = system.currentTick;
 
+  const isFireLike =
+    cause === EntityDamageCause.fire ||
+    cause === EntityDamageCause.fireTick ||
+    cause === EntityDamageCause.lava ||
+    cause === EntityDamageCause.magma;
+
   // --- 1. NECK WEAK POINT (3x critical damage) ---
   if (hurtEntity.typeId === HITBOX_NECK_ID) {
     const critDamage = Math.max(1, damage) * NECK_CRIT_MULTIPLIER;
     spawnNeckCritFx(dim, fxPos);
+    const neckDecalType = EXPLOSION_CAUSES.has(cause)
+      ? 2
+      : isFireLike || projectile
+        ? 1
+        : damage > HULL_PENETRATION_THRESHOLD
+          ? 2
+          : 0;
+    attachDamageDecal(walker, state, fxPos, meta.partKey, neckDecalType);
     applyDamageToWalker(walker, state, critDamage, attacker);
 
     if (attacker && attacker.isValid && attacker.typeId === "minecraft:player") {
@@ -2308,12 +2815,14 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) =>
       } else if (state.lastHullExplosionTick !== now) {
         state.lastHullExplosionTick = now;
         state.lastHullExplosionDamage = damage;
+        attachDamageDecal(walker, state, fxPos, meta.partKey, 2);
         applyDamageToWalker(walker, state, damage, attacker);
       }
       return;
     }
 
     spawnArmorDeflectionFx(dim, fxPos);
+    attachDamageDecal(walker, state, fxPos, meta.partKey, isFireLike ? 1 : 0);
     if (projectile && projectile.isValid && DEFLECTED_PROJECTILE_IDS.has(projectile.typeId)) {
       try {
         projectile.remove();
@@ -2366,12 +2875,15 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) =>
     } catch {
       // Ignore.
     }
+    // Explosions leave jagged breach holes (2); plasma/fireball heavy projectiles leave laser scorches (1)
+    attachDamageDecal(walker, state, fxPos, meta.partKey, isExplosion ? 2 : 1);
     applyDamageToWalker(walker, state, damage, attacker);
     return;
   }
 
   if (isDeflectedProjectile) {
     spawnArmorDeflectionFx(dim, fxPos);
+    attachDamageDecal(walker, state, fxPos, meta.partKey, isFireLike ? 1 : 0);
     try {
       projectile.remove();
     } catch {
@@ -2395,11 +2907,13 @@ world.afterEvents.entityHurt.subscribe(({ hurtEntity, damage, damageSource }) =>
     } catch {
       // Ignore.
     }
+    attachDamageDecal(walker, state, fxPos, meta.partKey, 2);
     applyDamageToWalker(walker, state, damage, attacker);
     return;
   }
 
   spawnArmorDeflectionFx(dim, fxPos);
+  attachDamageDecal(walker, state, fxPos, meta.partKey, isFireLike ? 1 : 0);
   if (attacker && attacker.isValid && attacker.typeId === "minecraft:player" && now - state.lastDeflectFeedbackTick >= 20) {
     state.lastDeflectFeedbackTick = now;
     try {
@@ -2444,6 +2958,7 @@ system.runInterval(() => {
     if (!walker || !walker.isValid) {
       clearTowCablesForWalker(id);
       despawnHitboxes(state);
+      despawnDecals(state);
       trackedWalkers.delete(id);
       continue;
     }
@@ -2451,6 +2966,7 @@ system.runInterval(() => {
     // Death sequence takes full priority
     if (state.isDying) {
       syncWalkerHitboxes(walker, state);
+      syncWalkerDecals(walker, state);
       updateDeathSequence(walker, state);
       continue;
     }
@@ -2458,6 +2974,7 @@ system.runInterval(() => {
     // Handle tripped / recovering states (disables walk cycle, head tracking, weapons & deployment)
     if (state.tripState !== 0) {
       syncWalkerHitboxes(walker, state);
+      syncWalkerDecals(walker, state);
       updateTripAndRecovery(walker, state);
       emitProgressiveDamageParticles(walker, state, tick);
       continue;
@@ -2479,6 +2996,9 @@ system.runInterval(() => {
     if (tick % IK_UPDATE_INTERVAL_TICKS === 0) {
       updateWalkerTerrainIK(walker, state);
     }
+
+    // 3c. Localized damage decal rigid-body synchronization
+    syncWalkerDecals(walker, state);
 
     // 4. Weapons systems (MS-1 Heavy Chin Cannons & FF-4 Cheek Blasters)
     updateWeapons(walker, state, target, inFiringArc);

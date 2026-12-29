@@ -1904,6 +1904,252 @@ def generate_tow_cable_icon(out_path: Path) -> None:
     print(f"[ICO] Wrote {out_path.relative_to(ROOT_DIR)} (16x16 tow cable icon)")
 
 
+def generate_damage_decal_assets(geo_path: Path, tex_path: Path) -> None:
+    """
+    Generate vanilla pixel-art 3-variant damage decal sheet (96x32) and flat thin quad
+    geometry (damage_decal.geo.json) sitting 0.04 blocks (0.64 geo units) proud of surface.
+      Tile 0 (x= 0..31): Ricochet Scratch (diagonal metallic silver/dark gouge mark)
+      Tile 1 (x=32..63): Laser Scorch (charred black/orange plasma burn)
+      Tile 2 (x=64..95): Blast Dent / Breach Hole (jagged dark hole + exposed gray/red wiring)
+    """
+    sheet_w, sheet_h = 96, 32
+    img = Image.new("RGBA", (sheet_w, sheet_h), (0, 0, 0, 0))
+    px = img.load()
+
+    # Helper to safely plot pixel inside a 32x32 tile
+    def put(tile_idx: int, x: int, y: int, rgba: tuple[int, int, int, int]) -> None:
+        if 0 <= x < 32 and 0 <= y < 32:
+            # Keep pixel (0, 0) guaranteed transparent for culled edge faces
+            if tile_idx == 0 and x == 0 and y == 0:
+                return
+            px[tile_idx * 32 + x, y] = rgba
+
+    # --- TILE 0: Ricochet Scratch (diagonal metallic silver/dark gouge) ---
+    rng0 = _rng_for("decal_ricochet_scratch")
+    # Main deep diagonal gouge + secondary parallel graze
+    for t in range(4, 28):
+        x = t
+        y = 30 - t + (1 if t in (11, 12, 18, 19) else 0)
+        # Dark recessed metallic groove center
+        put(0, x, y, (34, 38, 44, 255))
+        put(0, x, y + 1, (54, 60, 68, 255))
+        # Bright scraped silver burrs on both lips of the gouge
+        if 5 <= t <= 26:
+            put(0, x, y - 1, (218, 224, 232, 255) if t % 2 == 0 else (184, 192, 202, 255))
+        if 7 <= t <= 25:
+            put(0, x + 1, y + 1, (168, 176, 186, 255))
+            if t % 3 == 0:
+                put(0, x - 1, y - 1, (238, 242, 248, 255))
+    # Secondary grazing ricochet streak slightly offset
+    for t in range(9, 23):
+        x = t + 3
+        y = 32 - t
+        put(0, x, y, (46, 50, 58, 255))
+        put(0, x, y - 1, (196, 204, 214, 255))
+    # Tiny metallic flake impact point near center
+    for dx, dy in ((-1, 0), (0, -1), (1, 0), (0, 1)):
+        if rng0.random() < 0.75:
+            put(0, 15 + dx, 15 + dy, (242, 246, 252, 255))
+    put(0, 15, 15, (28, 30, 36, 255))
+
+    # --- TILE 1: Laser Scorch (charred black/orange plasma burn) ---
+    rng1 = _rng_for("decal_laser_scorch")
+    cx, cy = 15.5, 15.5
+    for y in range(2, 30):
+        for x in range(2, 30):
+            dx = x - cx
+            dy = y - cy
+            ang = math.atan2(dy, dx)
+            # Jagged star-like scorch boundary
+            wobble = 1.6 * math.sin(ang * 5.0 + 0.7) + 1.1 * math.cos(ang * 3.0 - 0.4)
+            dist = math.hypot(dx, dy) + wobble * 0.55 + rng1.uniform(-0.85, 0.85)
+            if dist > 11.8:
+                continue
+            if dist < 2.8:
+                # White-orange hot plasma center ember
+                col = (255, 186, 72, 255) if dist < 1.5 else (238, 92, 28, 255)
+            elif dist < 5.0:
+                # Glowing burnt orange-red scorch ring
+                col = (198, 62, 22, 255) if rng1.random() < 0.55 else (138, 38, 18, 255)
+            elif dist < 8.4:
+                # Deep carbonized black soot
+                v = rng1.randint(20, 34)
+                col = (v + 4, v, v, 255)
+            else:
+                # Outer smoky charcoal splatter (dithered pixel-art edge)
+                if rng1.random() < (11.8 - dist) / 3.6:
+                    v = rng1.randint(36, 56)
+                    col = (v + 6, v + 2, v, 255)
+                else:
+                    continue
+            put(1, x, y, col)
+
+    # --- TILE 2: Blast Dent / Breach Hole (jagged hole + exposed gray/red wiring) ---
+    rng2 = _rng_for("decal_blast_breach")
+    for y in range(1, 31):
+        for x in range(1, 31):
+            dx = x - cx
+            dy = y - cy
+            ang = math.atan2(dy, dx)
+            jagged = 2.4 * math.sin(ang * 6.0 + 0.5) + 1.5 * math.cos(ang * 4.0 - 1.1)
+            dist = math.hypot(dx, dy) + jagged * 0.6 + rng2.uniform(-0.6, 0.6)
+            if dist > 13.6:
+                continue
+            if dist < 7.8:
+                # Deep dark breached armor cavity
+                v = rng2.randint(14, 22)
+                put(2, x, y, (v, v + 1, v + 4, 255))
+            elif dist < 10.2:
+                # Torn, bent durasteel crater rim (bright upper-left catchlight, dark lower-right lip)
+                if dx + dy < 0:
+                    v = rng2.randint(156, 186)
+                else:
+                    v = rng2.randint(68, 92)
+                put(2, x, y, (v, v + 3, v + 6, 255))
+            else:
+                # Outer blast soot & shrapnel pitting around the breach
+                if rng2.random() < (13.6 - dist) / 3.4:
+                    v = rng2.randint(28, 46)
+                    put(2, x, y, (v, v + 1, v + 3, 255))
+
+    # Exposed horizontal/vertical internal structural gray steel ribs inside cavity
+    for x in range(9, 23):
+        if x % 2 == 0:
+            put(2, x, 13, (108, 114, 124, 255))
+            put(2, x, 19, (92, 98, 108, 255))
+    for y in range(10, 22):
+        put(2, 12, y, (84, 90, 98, 255))
+        put(2, 19, y, (76, 82, 90, 255))
+
+    # Severed internal red power conduit & copper wiring sparking inside the breach
+    red_wire = [(10, 16), (11, 16), (12, 17), (13, 17), (14, 16), (15, 15), (16, 15), (17, 16), (18, 17), (19, 17), (20, 16)]
+    for idx, (wx, wy) in enumerate(red_wire):
+        put(2, wx, wy, (240, 56, 40, 255) if idx % 2 == 0 else (188, 34, 28, 255))
+    copper_wire = [(11, 12), (12, 13), (13, 14), (14, 14), (15, 13), (16, 12), (17, 12), (18, 13)]
+    for wx, wy in copper_wire:
+        put(2, wx, wy, (206, 132, 62, 255))
+    # Bright exposed spark/wire tip highlight
+    put(2, 15, 16, (255, 222, 118, 255))
+    put(2, 16, 14, (255, 164, 72, 255))
+
+    tex_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(tex_path, "PNG")
+
+    # Build flat thin quad geometry sitting 0.04 blocks (0.64 units) proud along -Z normal.
+    # All non-front faces map to transparent pixel (0,0) so entity_alphatest culls them cleanly.
+    clear_uv = {"uv": [0, 0], "uv_size": [1, 1]}
+
+    def make_decal_bone(name: str, tile_idx: int, size_u: float) -> dict:
+        half = size_u / 2.0
+        uv_map = {f: clear_uv for f in FACE_DIRS}
+        uv_map["north"] = {"uv": [tile_idx * 32, 0], "uv_size": [32, 32]}
+        return {
+            "name": name,
+            "parent": "decal_spin",
+            "pivot": [0, 0, 0],
+            "cubes": [
+                {
+                    "origin": [_fmt_num(-half), _fmt_num(-half), -0.68],
+                    "size": [_fmt_num(size_u), _fmt_num(size_u), 0.08],
+                    "uv": uv_map,
+                }
+            ],
+        }
+
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.atat.damage_decal",
+                    "texture_width": sheet_w,
+                    "texture_height": sheet_h,
+                    "visible_bounds_width": 3,
+                    "visible_bounds_height": 3,
+                    "visible_bounds_offset": [0, 0, 0],
+                },
+                "bones": [
+                    {"name": "decal_root", "pivot": [0, 0, 0]},
+                    {"name": "decal_spin", "parent": "decal_root", "pivot": [0, 0, 0]},
+                    make_decal_bone("decal_scratch", 0, 18.4),  # 1.15 blocks
+                    make_decal_bone("decal_scorch", 1, 21.6),   # 1.35 blocks
+                    make_decal_bone("decal_breach", 2, 29.6),   # 1.85 blocks
+                ],
+            }
+        ],
+    }
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    print(f"[GEO] Wrote {geo_path.relative_to(ROOT_DIR)} (damage_decal 3-variant proud quad)")
+    print(f"[TEX] Wrote {tex_path.relative_to(ROOT_DIR)} ({sheet_w}x{sheet_h})")
+
+
+def generate_trooper_bolt_assets(geo_path: Path, tex_path: Path) -> None:
+    """Generate elongated glowing red Star Wars E-11 blaster bolt geometry + emissive texture."""
+    img = Image.new("RGBA", (32, 16), (0, 0, 0, 0))
+    px = img.load()
+
+    # Left 16x16 (0..15): Bright glowing crimson-red outer plasma halo
+    for y in range(16):
+        for x in range(16):
+            edge = x in (0, 15) or y in (0, 15)
+            near_edge = x in (1, 14) or y in (1, 14)
+            if edge:
+                px[x, y] = (232, 22, 18, 175)
+            elif near_edge:
+                px[x, y] = (255, 52, 34, 220)
+            else:
+                px[x, y] = (255, 86, 52, 240)
+
+    # Right 16x16 (16..31): Searing white-hot inner plasma core
+    for y in range(16):
+        for x in range(16, 32):
+            lx = x - 16
+            edge = lx in (0, 15) or y in (0, 15)
+            if edge:
+                px[x, y] = (255, 148, 112, 255)
+            else:
+                px[x, y] = (255, 250, 242, 255)
+
+    tex_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(tex_path, "PNG")
+
+    outer_uv = {f: {"uv": [0, 0], "uv_size": [16, 16]} for f in FACE_DIRS}
+    core_uv = {f: {"uv": [16, 0], "uv_size": [16, 16]} for f in FACE_DIRS}
+
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.atat.trooper_bolt",
+                    "texture_width": 32,
+                    "texture_height": 16,
+                    "visible_bounds_width": 3,
+                    "visible_bounds_height": 2,
+                    "visible_bounds_offset": [0, 0.1, 0],
+                },
+                "bones": [
+                    {
+                        "name": "bolt",
+                        "pivot": [0, 1.5, 0],
+                        "cubes": [
+                            # Thin elongated white-hot core along Z (~1.2 blocks long)
+                            {"origin": [-0.45, 1.05, -9.5], "size": [0.9, 0.9, 19.0], "uv": core_uv},
+                            # Bright glowing red outer plasma sheath
+                            {"origin": [-0.95, 0.55, -8.5], "size": [1.9, 1.9, 17.0], "uv": outer_uv},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    print(f"[GEO] Wrote {geo_path.relative_to(ROOT_DIR)} (E-11 trooper_bolt)")
+    print(f"[TEX] Wrote {tex_path.relative_to(ROOT_DIR)} (32x16 emissive bolt)")
+
+
 def main() -> None:
     builder = build_atat_geometry()
     validate_hierarchy(builder)
@@ -1915,6 +2161,14 @@ def main() -> None:
     generate_laser_assets(
         ROOT_DIR / "resource_pack" / "models" / "entity" / "atat_laser.geo.json",
         ROOT_DIR / "resource_pack" / "textures" / "entity" / "atat_laser.png",
+    )
+    generate_damage_decal_assets(
+        ROOT_DIR / "resource_pack" / "models" / "entity" / "damage_decal.geo.json",
+        ROOT_DIR / "resource_pack" / "textures" / "entity" / "damage_decal.png",
+    )
+    generate_trooper_bolt_assets(
+        ROOT_DIR / "resource_pack" / "models" / "entity" / "trooper_bolt.geo.json",
+        ROOT_DIR / "resource_pack" / "textures" / "entity" / "trooper_bolt.png",
     )
     generate_snowtrooper_assets(
         ROOT_DIR / "resource_pack" / "models" / "entity" / "snowtrooper.geo.json",

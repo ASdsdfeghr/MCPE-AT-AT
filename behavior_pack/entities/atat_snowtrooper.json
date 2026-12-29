@@ -69,7 +69,7 @@
         ]
       },
       "minecraft:shooter": {
-        "def": "atat:light_laser"
+        "def": "atat:trooper_bolt"
       },
       "minecraft:follow_range": {
         "value": 40,

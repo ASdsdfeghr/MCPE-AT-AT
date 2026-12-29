@@ -1,0 +1,24 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.atat.decal_orient": {
+      "loop": true,
+      "bones": {
+        "decal_root": {
+          "rotation": [
+            "q.property('atat:decal_pitch')",
+            0,
+            0
+          ]
+        },
+        "decal_spin": {
+          "rotation": [
+            0,
+            0,
+            "q.property('atat:decal_roll')"
+          ]
+        }
+      }
+    }
+  }
+}

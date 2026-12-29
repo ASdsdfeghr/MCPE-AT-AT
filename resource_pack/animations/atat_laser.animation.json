@@ -12,6 +12,18 @@
           ]
         }
       }
+    },
+    "animation.atat.trooper_bolt_orient": {
+      "loop": true,
+      "bones": {
+        "bolt": {
+          "rotation": [
+            "-math.atan2(q.vertical_speed, math.max(0.001, q.ground_speed))",
+            0,
+            0
+          ]
+        }
+      }
     }
   }
 }

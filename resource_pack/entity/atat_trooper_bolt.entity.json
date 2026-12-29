@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "atat:trooper_bolt",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/trooper_bolt"
+      },
+      "geometry": {
+        "default": "geometry.atat.trooper_bolt"
+      },
+      "animations": {
+        "orient": "animation.atat.trooper_bolt_orient"
+      },
+      "scripts": {
+        "animate": [
+          "orient"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.atat_trooper_bolt"
+      ]
+    }
+  }
+}

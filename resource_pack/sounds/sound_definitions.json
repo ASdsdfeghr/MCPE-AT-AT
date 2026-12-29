@@ -35,6 +35,14 @@
         { "name": "sounds/atat/light_laser", "volume": 0.9 }
       ]
     },
+    "atat.weapon.trooper_blaster": {
+      "category": "hostile",
+      "max_distance": 40.0,
+      "min_distance": 4.0,
+      "sounds": [
+        { "name": "sounds/atat/light_laser", "volume": 0.78 }
+      ]
+    },
     "atat.armor.ricochet": {
       "category": "hostile",
       "max_distance": 48.0,

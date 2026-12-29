@@ -39,6 +39,29 @@
       "textures": [
         "Texture.default"
       ]
+    },
+    "controller.render.atat_damage_decal": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ],
+      "part_visibility": [
+        { "decal_scratch": "q.property('atat:decal_type') == 0" },
+        { "decal_scorch": "q.property('atat:decal_type') == 1" },
+        { "decal_breach": "q.property('atat:decal_type') == 2" }
+      ]
+    },
+    "controller.render.atat_trooper_bolt": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ]
     }
   }
 }
