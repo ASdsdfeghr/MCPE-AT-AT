@@ -1,0 +1,27 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "atat:tow_cable_recipe"
+    },
+    "tags": ["crafting_table"],
+    "pattern": [
+      " IH",
+      "ICI",
+      "SI "
+    ],
+    "key": {
+      "I": { "item": "minecraft:iron_ingot" },
+      "H": { "item": "minecraft:tripwire_hook" },
+      "C": { "item": "minecraft:chain" },
+      "S": { "item": "minecraft:string" }
+    },
+    "unlock": [
+      { "item": "minecraft:iron_ingot" }
+    ],
+    "result": {
+      "item": "atat:tow_cable",
+      "count": 1
+    }
+  }
+}

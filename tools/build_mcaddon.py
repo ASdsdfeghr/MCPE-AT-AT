@@ -111,57 +111,100 @@ def validate_cross_references(bp_json: Dict[Path, Any], rp_json: Dict[Path, Any]
             if not entry.is_file():
                 raise RuntimeError(f"Script entry missing: {entry.relative_to(ROOT_DIR)}")
 
-    # Verify BP entity <-> RP client entity identifier match
-    bp_entity = bp_json[BP_DIR / "entities" / "at_at.json"]["minecraft:entity"]["description"]
-    rp_entity = rp_json[RP_DIR / "entity" / "at_at.entity.json"]["minecraft:client_entity"]["description"]
-    if bp_entity["identifier"] != rp_entity["identifier"]:
+    # Collect all geometries & bones across resource_pack/models/entity/*.geo.json
+    geo_bones: Dict[str, set[str]] = {}
+    for geo_path in sorted((RP_DIR / "models" / "entity").glob("*.geo.json")):
+        geo_doc = rp_json[geo_path]
+        if geo_doc.get("format_version") != "1.12.0":
+            raise RuntimeError(f"Geometry {geo_path.name} format_version must be '1.12.0'")
+        for geo_entry in geo_doc.get("minecraft:geometry", []):
+            gid = geo_entry["description"]["identifier"]
+            geo_bones[gid] = {b["name"] for b in geo_entry.get("bones", [])}
+
+    # Collect all animations, animation controllers, and render controllers
+    anim_doc: Dict[str, Any] = {}
+    for p in sorted((RP_DIR / "animations").glob("*.json")):
+        anim_doc.update(rp_json[p].get("animations", {}))
+
+    ac_doc: Dict[str, Any] = {}
+    for p in sorted((RP_DIR / "animation_controllers").glob("*.json")):
+        ac_doc.update(rp_json[p].get("animation_controllers", {}))
+
+    rc_doc: Dict[str, Any] = {}
+    for p in sorted((RP_DIR / "render_controllers").glob("*.json")):
+        rc_doc.update(rp_json[p].get("render_controllers", {}))
+
+    # Collect all BP entities and RP client entities
+    bp_entities: Dict[str, Dict[str, Any]] = {}
+    for p in sorted((BP_DIR / "entities").glob("*.json")):
+        desc = bp_json[p]["minecraft:entity"]["description"]
+        bp_entities[desc["identifier"]] = desc
+
+    rp_entities: Dict[str, Dict[str, Any]] = {}
+    for p in sorted((RP_DIR / "entity").glob("*.json")):
+        desc = rp_json[p]["minecraft:client_entity"]["description"]
+        rp_entities[desc["identifier"]] = desc
+
+    if set(bp_entities.keys()) != set(rp_entities.keys()):
         raise RuntimeError(
-            f"Identifier mismatch: BP={bp_entity['identifier']} vs RP={rp_entity['identifier']}"
+            f"BP/RP entity set mismatch: BP={sorted(bp_entities)} vs RP={sorted(rp_entities)}"
         )
 
-    # Verify geometry exists & collect bone names
-    geo_doc = rp_json[RP_DIR / "models" / "entity" / "at_at.geo.json"]
-    if geo_doc.get("format_version") != "1.12.0":
-        raise RuntimeError("Geometry format_version must be '1.12.0'")
-    geo_entry = geo_doc["minecraft:geometry"][0]
-    geo_id = geo_entry["description"]["identifier"]
-    if rp_entity["geometry"]["default"] != geo_id:
-        raise RuntimeError(f"Client entity geometry mismatch: {rp_entity['geometry']['default']} != {geo_id}")
-    bone_names = {b["name"] for b in geo_entry["bones"]}
+    for ident, rp_desc in rp_entities.items():
+        # Verify geometry references
+        ent_bones: set[str] = set()
+        for gkey, gid in rp_desc.get("geometry", {}).items():
+            if gid not in geo_bones:
+                raise RuntimeError(f"Client entity '{ident}' geometry.{gkey} references unknown '{gid}'")
+            ent_bones |= geo_bones[gid]
 
-    # Verify texture PNG exists
-    tex_rel = rp_entity["textures"]["default"] + ".png"
-    tex_path = RP_DIR / tex_rel
-    if not tex_path.is_file():
-        raise RuntimeError(f"Missing entity texture: {tex_path.relative_to(ROOT_DIR)}")
+        # Verify texture PNGs
+        for tkey, trel in rp_desc.get("textures", {}).items():
+            tex_path = RP_DIR / f"{trel}.png"
+            if not tex_path.is_file():
+                raise RuntimeError(f"Missing texture for '{ident}' ({tkey}): {tex_path.relative_to(ROOT_DIR)}")
+
+        # Verify animations & referenced bones
+        for anim_key, anim_id in rp_desc.get("animations", {}).items():
+            if anim_id.startswith("animation."):
+                if anim_id not in anim_doc:
+                    raise RuntimeError(f"Animation '{anim_id}' ({anim_key}) not found for '{ident}'")
+                for bone in anim_doc[anim_id].get("bones", {}):
+                    if bone not in ent_bones:
+                        raise RuntimeError(f"Animation '{anim_id}' references unknown bone '{bone}'")
+            elif anim_id.startswith("controller.animation."):
+                if anim_id not in ac_doc:
+                    raise RuntimeError(f"Animation controller '{anim_id}' not found for '{ident}'")
+
+        # Verify render controllers
+        for rc_entry in rp_desc.get("render_controllers", []):
+            rc_id = rc_entry if isinstance(rc_entry, str) else next(iter(rc_entry.keys()))
+            if rc_id not in rc_doc:
+                raise RuntimeError(f"Render controller '{rc_id}' not found for '{ident}'")
+
+    # Verify sound_definitions.json audio files exist (.ogg or .wav)
+    sd_path = RP_DIR / "sounds" / "sound_definitions.json"
+    if sd_path.is_file():
+        sd_doc = rp_json[sd_path].get("sound_definitions", {})
+        for s_id, s_cfg in sd_doc.items():
+            for entry in s_cfg.get("sounds", []):
+                sname = entry if isinstance(entry, str) else entry["name"]
+                if not ((RP_DIR / f"{sname}.ogg").is_file() or (RP_DIR / f"{sname}.wav").is_file()):
+                    raise RuntimeError(f"Missing audio file for sound '{s_id}': {sname}.ogg/.wav")
+
+    # Verify item_texture.json icon files exist
+    it_path = RP_DIR / "textures" / "item_texture.json"
+    if it_path.is_file():
+        it_doc = rp_json[it_path].get("texture_data", {})
+        for key, entry in it_doc.items():
+            trel = entry["textures"] if isinstance(entry["textures"], str) else entry["textures"][0]
+            if not (RP_DIR / f"{trel}.png").is_file():
+                raise RuntimeError(f"Missing item texture for '{key}': {trel}.png")
 
     # Verify pack icons exist
     for pack in (BP_DIR, RP_DIR):
         if not (pack / "pack_icon.png").is_file():
             raise RuntimeError(f"Missing pack_icon.png in {pack.name}/")
-
-    # Verify animations & referenced bones exist
-    anim_doc = rp_json[RP_DIR / "animations" / "at_at.animation.json"]["animations"]
-    for anim_key, anim_id in rp_entity["animations"].items():
-        if anim_id.startswith("animation."):
-            if anim_id not in anim_doc:
-                raise RuntimeError(f"Animation '{anim_id}' ({anim_key}) not found in at_at.animation.json")
-            for bone in anim_doc[anim_id].get("bones", {}):
-                if bone not in bone_names:
-                    raise RuntimeError(f"Animation '{anim_id}' references unknown bone '{bone}'")
-
-    # Verify animation controller exists
-    ac_doc = rp_json[RP_DIR / "animation_controllers" / "at_at.animation_controllers.json"]["animation_controllers"]
-    for anim_key, anim_id in rp_entity["animations"].items():
-        if anim_id.startswith("controller.animation."):
-            if anim_id not in ac_doc:
-                raise RuntimeError(f"Animation controller '{anim_id}' not found")
-
-    # Verify render controller exists
-    rc_doc = rp_json[RP_DIR / "render_controllers" / "at_at.render_controllers.json"]["render_controllers"]
-    for rc_id in rp_entity["render_controllers"]:
-        if rc_id not in rc_doc:
-            raise RuntimeError(f"Render controller '{rc_id}' not found")
 
 
 def build_zip(out_path: Path) -> int:

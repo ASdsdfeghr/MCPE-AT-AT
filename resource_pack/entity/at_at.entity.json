@@ -15,11 +15,20 @@
       "animations": {
         "idle": "animation.atat.idle",
         "walk": "animation.atat.walk",
-        "general": "controller.animation.atat.general"
+        "collapse": "animation.atat.collapse",
+        "recover": "animation.atat.recover",
+        "dying": "animation.atat.dying",
+        "head_track": "animation.atat.head_track",
+        "recoil_left": "animation.atat.recoil_left",
+        "recoil_right": "animation.atat.recoil_right",
+        "general": "controller.animation.atat.general",
+        "weapons": "controller.animation.atat.weapons"
       },
       "scripts": {
         "animate": [
-          "general"
+          "general",
+          { "head_track": "query.property('atat:state') == 0" },
+          "weapons"
         ]
       },
       "render_controllers": [

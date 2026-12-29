@@ -1,0 +1,167 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "atat:snowtrooper",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "component_groups": {
+      "atat:rappelling": {
+        "minecraft:physics": {
+          "has_collision": false,
+          "has_gravity": false
+        },
+        "minecraft:movement": {
+          "value": 0.0
+        }
+      },
+      "atat:deployed": {
+        "minecraft:physics": {
+          "has_collision": true,
+          "has_gravity": true
+        },
+        "minecraft:movement": {
+          "value": 0.26
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["snowtrooper", "imperial", "monster", "mob"]
+      },
+      "minecraft:collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      },
+      "minecraft:health": {
+        "value": 24,
+        "max": 24
+      },
+      "minecraft:movement": {
+        "value": 0.26
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_damage_blocks": true,
+        "can_walk": true
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          },
+          {
+            "on_damage": {
+              "filters": {
+                "test": "is_family",
+                "subject": "other",
+                "value": "imperial"
+              }
+            },
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:shooter": {
+        "def": "atat:light_laser"
+      },
+      "minecraft:follow_range": {
+        "value": 40,
+        "max": 48
+      },
+      "minecraft:experience_reward": {
+        "on_death": 8
+      },
+      "minecraft:nameable": {},
+      "minecraft:physics": {
+        "has_collision": true,
+        "has_gravity": true
+      },
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": {
+          "filters": {
+            "test": "is_family",
+            "subject": "other",
+            "operator": "!=",
+            "value": "imperial"
+          },
+          "max_dist": 40
+        }
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": true,
+        "reselect_targets": true,
+        "within_radius": 40.0,
+        "entity_types": [
+          {
+            "filters": {
+              "any_of": [
+                { "test": "is_family", "subject": "other", "value": "player" },
+                { "test": "is_family", "subject": "other", "value": "villager" },
+                { "test": "is_family", "subject": "other", "value": "irongolem" }
+              ]
+            },
+            "max_dist": 40
+          }
+        ]
+      },
+      "minecraft:behavior.ranged_attack": {
+        "priority": 3,
+        "burst_shots": 2,
+        "burst_interval": 0.25,
+        "charge_charged_trigger": 0.0,
+        "charge_shoot_trigger": 0.0,
+        "attack_interval_min": 1.2,
+        "attack_interval_max": 2.0,
+        "attack_radius": 26.0,
+        "speed_multiplier": 0.9
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 5,
+        "speed_multiplier": 0.85
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 6,
+        "look_distance": 24.0
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 7
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": ["atat:deployed"]
+        }
+      },
+      "atat:start_rappel": {
+        "remove": {
+          "component_groups": ["atat:deployed"]
+        },
+        "add": {
+          "component_groups": ["atat:rappelling"]
+        }
+      },
+      "atat:finish_rappel": {
+        "remove": {
+          "component_groups": ["atat:rappelling"]
+        },
+        "add": {
+          "component_groups": ["atat:deployed"]
+        }
+      }
+    }
+  }
+}

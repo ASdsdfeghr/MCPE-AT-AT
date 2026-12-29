@@ -10,9 +10,9 @@
           ],
           "blend_transition": 0.35,
           "transitions": [
-            {
-              "walk": "query.ground_speed > 0.08"
-            }
+            { "dying": "query.property('atat:state') == 3" },
+            { "tripped": "query.property('atat:state') == 1" },
+            { "walk": "query.property('atat:state') == 0 && query.ground_speed > 0.08" }
           ]
         },
         "walk": {
@@ -21,9 +21,66 @@
           ],
           "blend_transition": 0.35,
           "transitions": [
-            {
-              "idle": "query.ground_speed <= 0.04"
-            }
+            { "dying": "query.property('atat:state') == 3" },
+            { "tripped": "query.property('atat:state') == 1" },
+            { "idle": "query.ground_speed <= 0.04" }
+          ]
+        },
+        "tripped": {
+          "animations": [
+            "collapse"
+          ],
+          "blend_transition": 0.15,
+          "transitions": [
+            { "dying": "query.property('atat:state') == 3" },
+            { "recover": "query.property('atat:state') == 2" },
+            { "idle": "query.property('atat:state') == 0" }
+          ]
+        },
+        "recover": {
+          "animations": [
+            "recover"
+          ],
+          "blend_transition": 0.2,
+          "transitions": [
+            { "dying": "query.property('atat:state') == 3" },
+            { "tripped": "query.property('atat:state') == 1" },
+            { "idle": "query.all_animations_finished || query.property('atat:state') == 0" }
+          ]
+        },
+        "dying": {
+          "animations": [
+            "dying"
+          ],
+          "blend_transition": 0.15
+        }
+      }
+    },
+    "controller.animation.atat.weapons": {
+      "initial_state": "ready",
+      "states": {
+        "ready": {
+          "transitions": [
+            { "fire_left": "query.property('atat:state') == 0 && query.property('atat:fire_side') == 1" },
+            { "fire_right": "query.property('atat:state') == 0 && query.property('atat:fire_side') == 2" }
+          ]
+        },
+        "fire_left": {
+          "animations": [
+            "recoil_left"
+          ],
+          "transitions": [
+            { "ready": "query.all_animations_finished || query.property('atat:fire_side') == 0 || query.property('atat:state') != 0" },
+            { "fire_right": "query.property('atat:state') == 0 && query.property('atat:fire_side') == 2" }
+          ]
+        },
+        "fire_right": {
+          "animations": [
+            "recoil_right"
+          ],
+          "transitions": [
+            { "ready": "query.all_animations_finished || query.property('atat:fire_side') == 0 || query.property('atat:state') != 0" },
+            { "fire_left": "query.property('atat:state') == 0 && query.property('atat:fire_side') == 1" }
           ]
         }
       }

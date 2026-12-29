@@ -5,7 +5,50 @@
       "identifier": "atat:imperial_walker",
       "is_spawnable": true,
       "is_summonable": true,
-      "is_experimental": false
+      "is_experimental": false,
+      "properties": {
+        "atat:head_yaw": {
+          "type": "float",
+          "range": [-60.0, 60.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:head_pitch": {
+          "type": "float",
+          "range": [-35.0, 25.0],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "atat:fire_side": {
+          "type": "int",
+          "range": [0, 2],
+          "default": 0,
+          "client_sync": true
+        },
+        "atat:state": {
+          "type": "int",
+          "range": [0, 3],
+          "default": 0,
+          "client_sync": true
+        }
+      }
+    },
+    "component_groups": {
+      "atat:speed_normal": {
+        "minecraft:movement": {
+          "value": 0.14
+        }
+      },
+      "atat:speed_damaged_25": {
+        "minecraft:movement": {
+          "value": 0.098
+        }
+      },
+      "atat:state_halted": {
+        "minecraft:movement": {
+          "value": 0.0
+        }
+      }
     },
     "components": {
       "minecraft:type_family": {
@@ -17,8 +60,8 @@
         "name": "Imperial AT-AT Walker"
       },
       "minecraft:collision_box": {
-        "width": 6.5,
-        "height": 22.0
+        "width": 0.8,
+        "height": 0.8
       },
       "minecraft:health": {
         "value": 1200,
@@ -42,22 +85,23 @@
       "minecraft:fire_immune": {},
       "minecraft:damage_sensor": {
         "triggers": [
-          {
-            "cause": "fall",
-            "deals_damage": "no"
-          },
-          {
-            "cause": "drowning",
-            "deals_damage": "no"
-          },
-          {
-            "cause": "suffocation",
-            "deals_damage": "no"
-          }
+          { "cause": "entity_attack", "deals_damage": "no" },
+          { "cause": "projectile", "deals_damage": "no" },
+          { "cause": "entity_explosion", "deals_damage": "no" },
+          { "cause": "block_explosion", "deals_damage": "no" },
+          { "cause": "fireworks", "deals_damage": "no" },
+          { "cause": "fall", "deals_damage": "no" },
+          { "cause": "drowning", "deals_damage": "no" },
+          { "cause": "suffocation", "deals_damage": "no" },
+          { "cause": "fire", "deals_damage": "no" },
+          { "cause": "fire_tick", "deals_damage": "no" },
+          { "cause": "lava", "deals_damage": "no" },
+          { "cause": "contact", "deals_damage": "no" },
+          { "cause": "freezing", "deals_damage": "no" }
         ]
       },
       "minecraft:follow_range": {
-        "value": 72,
+        "value": 64,
         "max": 72
       },
       "minecraft:pushable": {
@@ -74,6 +118,37 @@
       },
       "minecraft:nameable": {},
       "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": {
+          "filters": {
+            "test": "is_family",
+            "subject": "other",
+            "operator": "!=",
+            "value": "imperial"
+          },
+          "max_dist": 64
+        }
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "reselect_targets": true,
+        "within_radius": 64.0,
+        "scan_interval": 20,
+        "entity_types": [
+          {
+            "filters": {
+              "any_of": [
+                { "test": "is_family", "subject": "other", "value": "player" },
+                { "test": "is_family", "subject": "other", "value": "villager" },
+                { "test": "is_family", "subject": "other", "value": "irongolem" }
+              ]
+            },
+            "max_dist": 64
+          }
+        ]
+      },
       "minecraft:behavior.random_stroll": {
         "priority": 5,
         "speed_multiplier": 0.75,
@@ -83,11 +158,42 @@
       },
       "minecraft:behavior.look_at_player": {
         "priority": 6,
-        "look_distance": 48.0,
+        "look_distance": 64.0,
         "probability": 0.04
       },
       "minecraft:behavior.random_look_around": {
         "priority": 7
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": ["atat:speed_normal"]
+        }
+      },
+      "atat:set_speed_normal": {
+        "remove": {
+          "component_groups": ["atat:speed_damaged_25", "atat:state_halted"]
+        },
+        "add": {
+          "component_groups": ["atat:speed_normal"]
+        }
+      },
+      "atat:set_speed_damaged_25": {
+        "remove": {
+          "component_groups": ["atat:speed_normal", "atat:state_halted"]
+        },
+        "add": {
+          "component_groups": ["atat:speed_damaged_25"]
+        }
+      },
+      "atat:halt_deploy": {
+        "remove": {
+          "component_groups": ["atat:speed_normal", "atat:speed_damaged_25"]
+        },
+        "add": {
+          "component_groups": ["atat:state_halted"]
+        }
       }
     }
   }

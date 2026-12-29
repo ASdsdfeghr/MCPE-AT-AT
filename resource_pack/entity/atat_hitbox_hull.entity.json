@@ -1,0 +1,20 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "atat:hitbox_hull",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/at_at"
+      },
+      "geometry": {
+        "default": "geometry.atat.hitbox_invisible"
+      },
+      "render_controllers": [
+        "controller.render.atat_hitbox"
+      ]
+    }
+  }
+}

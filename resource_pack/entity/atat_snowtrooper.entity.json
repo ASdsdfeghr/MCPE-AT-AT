@@ -1,0 +1,36 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "atat:snowtrooper",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/snowtrooper"
+      },
+      "geometry": {
+        "default": "geometry.atat.snowtrooper"
+      },
+      "animations": {
+        "look": "animation.snowtrooper.look",
+        "aim": "animation.snowtrooper.aim",
+        "walk": "animation.snowtrooper.walk"
+      },
+      "scripts": {
+        "animate": [
+          "look",
+          "aim",
+          "walk"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.atat_snowtrooper"
+      ],
+      "spawn_egg": {
+        "base_color": "#E6EAEE",
+        "overlay_color": "#282B30"
+      }
+    }
+  }
+}

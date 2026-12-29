@@ -1,0 +1,96 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "atat:hitbox_hull",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "component_groups": {
+      "atat:size_body": {
+        "minecraft:collision_box": {
+          "width": 5.5,
+          "height": 7.5
+        }
+      },
+      "atat:size_head": {
+        "minecraft:collision_box": {
+          "width": 3.2,
+          "height": 4.4
+        }
+      },
+      "atat:size_leg": {
+        "minecraft:collision_box": {
+          "width": 1.8,
+          "height": 13.2
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["atat_hitbox", "atat_hull", "inanimate"]
+      },
+      "minecraft:collision_box": {
+        "width": 5.5,
+        "height": 7.5
+      },
+      "minecraft:health": {
+        "value": 10000,
+        "max": 10000
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          { "cause": "fall", "deals_damage": "no" },
+          { "cause": "drowning", "deals_damage": "no" },
+          { "cause": "suffocation", "deals_damage": "no" },
+          { "cause": "fire", "deals_damage": "no" },
+          { "cause": "fire_tick", "deals_damage": "no" },
+          { "cause": "lava", "deals_damage": "no" },
+          { "cause": "contact", "deals_damage": "no" },
+          { "cause": "freezing", "deals_damage": "no" },
+          { "cause": "starve", "deals_damage": "no" }
+        ]
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:physics": {
+        "has_collision": false,
+        "has_gravity": false
+      },
+      "minecraft:persistent": {}
+    },
+    "events": {
+      "atat:size_body": {
+        "remove": {
+          "component_groups": ["atat:size_head", "atat:size_leg"]
+        },
+        "add": {
+          "component_groups": ["atat:size_body"]
+        }
+      },
+      "atat:size_head": {
+        "remove": {
+          "component_groups": ["atat:size_body", "atat:size_leg"]
+        },
+        "add": {
+          "component_groups": ["atat:size_head"]
+        }
+      },
+      "atat:size_leg": {
+        "remove": {
+          "component_groups": ["atat:size_body", "atat:size_head"]
+        },
+        "add": {
+          "component_groups": ["atat:size_leg"]
+        }
+      }
+    }
+  }
+}

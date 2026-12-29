@@ -1,0 +1,17 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.atat.laser_orient": {
+      "loop": true,
+      "bones": {
+        "bolt": {
+          "rotation": [
+            "-query.target_x_rotation",
+            "query.target_y_rotation",
+            0
+          ]
+        }
+      }
+    }
+  }
+}

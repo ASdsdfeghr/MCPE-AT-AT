@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "atat:light_laser",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/entity/atat_laser"
+      },
+      "geometry": {
+        "default": "geometry.atat.light_laser"
+      },
+      "animations": {
+        "orient": "animation.atat.laser_orient"
+      },
+      "scripts": {
+        "animate": [
+          "orient"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.atat_laser"
+      ]
+    }
+  }
+}

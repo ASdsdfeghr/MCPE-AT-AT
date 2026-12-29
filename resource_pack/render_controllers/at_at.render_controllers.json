@@ -9,6 +9,36 @@
       "textures": [
         "Texture.default"
       ]
+    },
+    "controller.render.atat_hitbox": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ],
+      "part_visibility": [
+        { "*": false }
+      ]
+    },
+    "controller.render.atat_laser": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ]
+    },
+    "controller.render.atat_snowtrooper": {
+      "geometry": "Geometry.default",
+      "materials": [
+        { "*": "Material.default" }
+      ],
+      "textures": [
+        "Texture.default"
+      ]
     }
   }
 }

@@ -1600,6 +1600,310 @@ def validate_hierarchy(builder: ATATBuilder) -> None:
     print(f"[HIERARCHY] Verified all {len(expected_parents)} bones and parent links.")
 
 
+def generate_hitbox_geo_json(out_path: Path) -> None:
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.atat.hitbox_invisible",
+                    "texture_width": 16,
+                    "texture_height": 16,
+                    "visible_bounds_width": 1,
+                    "visible_bounds_height": 1,
+                    "visible_bounds_offset": [0, 0, 0],
+                },
+                "bones": [
+                    {
+                        "name": "root",
+                        "pivot": [0, 0, 0],
+                    }
+                ],
+            }
+        ],
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    print(f"[GEO] Wrote {out_path.relative_to(ROOT_DIR)} (invisible hitbox geometry)")
+
+
+def generate_laser_assets(geo_path: Path, tex_path: Path) -> None:
+    """Procedurally generate glowing red plasma bolt geometries (heavy & light) and emissive texture."""
+    # 32x32 emissive plasma texture:
+    #   [0..16, 0..16]  -> bright incandescent crimson/orange outer plasma
+    #   [16..32, 0..16] -> white-hot plasma core
+    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    px = img.load()
+    for y in range(16):
+        for x in range(16):
+            edge = (x in (0, 15) or y in (0, 15))
+            mid = (x in (1, 14) or y in (1, 14))
+            if edge:
+                px[x, y] = (190, 18, 18, 255)
+            elif mid:
+                px[x, y] = (242, 42, 32, 255)
+            else:
+                px[x, y] = (255, 86, 56, 255)
+    for y in range(16):
+        for x in range(16, 32):
+            lx = x - 16
+            edge = (lx in (0, 15) or y in (0, 15))
+            if edge:
+                px[x, y] = (255, 130, 96, 255)
+            else:
+                px[x, y] = (255, 244, 232, 255)
+
+    tex_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(tex_path, "PNG")
+
+    outer_uv = {f: {"uv": [0, 0], "uv_size": [16, 16]} for f in FACE_DIRS}
+    core_uv = {f: {"uv": [16, 0], "uv_size": [16, 16]} for f in FACE_DIRS}
+
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.atat.heavy_laser",
+                    "texture_width": 32,
+                    "texture_height": 32,
+                    "visible_bounds_width": 4,
+                    "visible_bounds_height": 2,
+                    "visible_bounds_offset": [0, 0.25, 0],
+                },
+                "bones": [
+                    {
+                        "name": "bolt",
+                        "pivot": [0, 4, 0],
+                        "cubes": [
+                            # Bright white-hot plasma core (long along Z)
+                            {"origin": [-1.5, 2.5, -18], "size": [3, 3, 36], "uv": core_uv},
+                            # Outer red plasma halo (slightly shorter & wider)
+                            {"origin": [-2.8, 1.2, -16], "size": [5.6, 5.6, 32], "uv": outer_uv},
+                        ],
+                    }
+                ],
+            },
+            {
+                "description": {
+                    "identifier": "geometry.atat.light_laser",
+                    "texture_width": 32,
+                    "texture_height": 32,
+                    "visible_bounds_width": 3,
+                    "visible_bounds_height": 2,
+                    "visible_bounds_offset": [0, 0.25, 0],
+                },
+                "bones": [
+                    {
+                        "name": "bolt",
+                        "pivot": [0, 3, 0],
+                        "cubes": [
+                            {"origin": [-0.9, 2.1, -11], "size": [1.8, 1.8, 22], "uv": core_uv},
+                            {"origin": [-1.7, 1.3, -9.5], "size": [3.4, 3.4, 19], "uv": outer_uv},
+                        ],
+                    }
+                ],
+            },
+        ],
+    }
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    print(f"[GEO] Wrote {geo_path.relative_to(ROOT_DIR)} (heavy_laser + light_laser)")
+    print(f"[TEX] Wrote {tex_path.relative_to(ROOT_DIR)}")
+
+
+def generate_snowtrooper_assets(geo_path: Path, tex_path: Path) -> None:
+    """Procedurally generate vanilla-styled Imperial Snowtrooper geometry + non-overlapping 128x128 texture."""
+    st = ATATBuilder()
+    st.add_bone("root", None, (0, 0, 0))
+    st.add_bone("body", "root", (0, 24, 0))
+    st.add_bone("head", "body", (0, 24, 0))
+    st.add_bone("right_arm", "body", (-5, 22, 0))
+    st.add_bone("left_arm", "body", (5, 22, 0))
+    st.add_bone("right_leg", "root", (-2, 12, 0))
+    st.add_bone("left_leg", "root", (2, 12, 0))
+
+    # Head: insulated Snowtrooper helmet dome + hanging faceplate shroud & dark slit goggles
+    st.add_cube("head", (-4, 24, -4), (8, 8, 8), "snow_white", {"north": "st_face", "up": "st_armor", "south": "st_cloth", "east": "st_cloth", "west": "st_cloth"}, label="head_main")
+    st.add_cube("head", (-4.5, 29.5, -4.5), (9, 3, 9), "snow_armor", {"north": "st_brow", "up": "st_armor", "south": "st_armor", "east": "st_armor", "west": "st_armor"}, label="helmet_dome")
+    # Hanging chin/neck thermal cowl
+    st.add_cube("head", (-3.5, 22.5, -4.4), (7, 3, 2), "snow_cloth", {"north": "st_shroud"}, label="face_shroud")
+
+    # Torso: white Imperial chestplate + survival backpack + kama coat tail
+    st.add_cube("body", (-4, 12, -2), (8, 12, 4), "snow_cloth", {"north": "st_chest", "south": "st_armor", "east": "st_cloth", "west": "st_cloth"}, label="torso")
+    st.add_cube("body", (-4.3, 17, -2.5), (8.6, 6.5, 5), "snow_armor", {"north": "st_chestplate", "south": "st_armor"}, label="chest_armor")
+    st.add_cube("body", (-3, 15, 2), (6, 8, 3), "snow_pack", {"south": "st_backpack", "up": "st_armor", "east": "st_pack", "west": "st_pack"}, label="backpack")
+    # Cold-weather kama / trench skirt hanging over upper thighs
+    st.add_cube("body", (-4.2, 7.5, -2.2), (8.4, 5, 4.4), "snow_cloth", {"north": "st_shroud", "south": "st_shroud", "east": "st_cloth", "west": "st_cloth"}, label="kama_coat")
+
+    # Arms (white thermal sleeves + shoulder pauldrons + dark insulated gloves)
+    st.add_cube("right_arm", (-8, 12, -2), (4, 12, 4), "snow_cloth", {"north": "st_sleeve", "south": "st_sleeve", "west": "st_sleeve", "down": "st_glove"}, label="arm_r")
+    st.add_cube("right_arm", (-8.4, 20.5, -2.3), (4.6, 3.5, 4.6), "snow_armor", {"west": "st_armor", "up": "st_armor"}, label="pauldron_r")
+    st.add_cube("left_arm", (4, 12, -2), (4, 12, 4), "snow_cloth", {"north": "st_sleeve", "south": "st_sleeve", "east": "st_sleeve", "down": "st_glove"}, label="arm_l")
+    st.add_cube("left_arm", (3.8, 20.5, -2.3), (4.6, 3.5, 4.6), "snow_armor", {"east": "st_armor", "up": "st_armor"}, label="pauldron_l")
+
+    # E-11 Blaster Rifle mounted in right hand (pointing forward -Z when arm raises)
+    st.add_cube("right_arm", (-7, 12.5, -8.5), (2, 2.5, 8.5), "blaster_dark", {"north": "cannon_muzzle", "east": "st_blaster", "west": "st_blaster", "up": "st_blaster"}, label="e11_receiver")
+    st.add_cube("right_arm", (-6.5, 13.2, -11.5), (1, 1.2, 3), "blaster_dark", {"north": "cannon_muzzle"}, label="e11_barrel")
+    st.add_cube("right_arm", (-6.5, 15.0, -6.5), (1, 1.2, 3.5), "blaster_steel", {}, label="e11_scope")
+
+    # Legs (insulated trousers + dark gray/black snow boots)
+    st.add_cube("right_leg", (-4, 0, -2), (4, 12, 4), "snow_cloth", {"north": "st_leg", "south": "st_leg", "west": "st_leg", "down": "st_glove"}, label="leg_r")
+    st.add_cube("left_leg", (0, 0, -2), (4, 12, 4), "snow_cloth", {"north": "st_leg", "south": "st_leg", "east": "st_leg", "down": "st_glove"}, label="leg_l")
+
+    st_w, st_h = 128, 128
+    util = pack_uvs(st, st_w, st_h, pad=1)
+
+    # Paint Snowtrooper vanilla pixel-art texture
+    st_pal = {
+        "snow_white": (228, 232, 236),
+        "snow_armor": (236, 240, 244),
+        "snow_cloth": (204, 210, 216),
+        "snow_pack": (182, 188, 194),
+        "blaster_dark": (36, 39, 44),
+        "blaster_steel": (78, 84, 92),
+    }
+    img = Image.new("RGBA", (st_w, st_h), (0, 0, 0, 0))
+    px = img.load()
+
+    for bname in st.bone_order:
+        for idx, cube in enumerate(st.bones[bname].cubes):
+            for face in FACE_DIRS:
+                u, v, w, h = cube.face_uvs[face]
+                style = cube.styles.get(face, cube.material)
+                rng = _rng_for(f"st_{bname}_{idx}_{cube.label}_{face}")
+                base = st_pal.get(cube.material, (220, 224, 228))
+                _draw_panel_bevel(px, u, v, w, h, base, rng, noise=4, rivets=False)
+
+                if style == "st_face" and w >= 8 and h >= 8:
+                    # Iconic Snowtrooper dark horizontal goggle visor + nose bridge + vent slits
+                    for dx in range(1, w - 1):
+                        px[u + dx, v + 2] = (24, 26, 30, 255)
+                        px[u + dx, v + 3] = (32, 36, 42, 255)
+                    # Center nose bridge divider
+                    px[u + w // 2, v + 3] = (224, 228, 232, 255)
+                    # Subtle breather slits
+                    px[u + 2, v + 5] = (92, 96, 102, 255)
+                    px[u + w - 3, v + 5] = (92, 96, 102, 255)
+                elif style == "st_chestplate" and w >= 8 and h >= 6:
+                    # Chest control panel with tiny Imperial red/blue status pips
+                    px[u + w // 2 - 1, v + 2] = (64, 68, 74, 255)
+                    px[u + w // 2, v + 2] = (64, 68, 74, 255)
+                    px[u + w // 2 - 1, v + 3] = (210, 42, 38, 255)
+                    px[u + w // 2, v + 3] = (62, 132, 212, 255)
+                elif style == "st_backpack" and w >= 6 and h >= 6:
+                    for dy in range(1, h - 1):
+                        if dy % 2 == 0:
+                            for dx in range(1, w - 1):
+                                px[u + dx, v + dy] = (118, 124, 130, 255)
+                elif style == "st_leg" and h >= 10:
+                    # Lower 4px dark winter boot + knee pad seam
+                    for dy in range(h - 4, h):
+                        for dx in range(w):
+                            px[u + dx, v + dy] = (*shade((54, 58, 64), rng.randint(-4, 4)), 255)
+                    for dx in range(w):
+                        px[u + dx, v + h // 2] = (146, 152, 158, 255)
+                elif style == "st_sleeve" and h >= 10:
+                    # Lower 3px dark insulated glove
+                    for dy in range(h - 3, h):
+                        for dx in range(w):
+                            px[u + dx, v + dy] = (*shade((48, 52, 58), rng.randint(-4, 4)), 255)
+                elif style == "st_glove":
+                    for dy in range(h):
+                        for dx in range(w):
+                            px[u + dx, v + dy] = (46, 50, 56, 255)
+                elif style == "st_blaster":
+                    for dy in range(h):
+                        for dx in range(w):
+                            col = (68, 74, 82) if (dx % 3 == 0 and dy == 0) else (34, 37, 42)
+                            px[u + dx, v + dy] = (*col, 255)
+
+    tex_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(tex_path, "PNG")
+
+    bones_out = []
+    for bname in st.bone_order:
+        bone = st.bones[bname]
+        bobj: dict = {"name": bone.name, "pivot": [_fmt_num(c) for c in bone.pivot]}
+        if bone.parent is not None:
+            bobj["parent"] = bone.parent
+        if bone.cubes:
+            bobj["cubes"] = [
+                {
+                    "origin": [_fmt_num(c) for c in cube.origin],
+                    "size": [_fmt_num(c) for c in cube.size],
+                    "uv": {f: {"uv": [cube.face_uvs[f][0], cube.face_uvs[f][1]], "uv_size": [cube.face_uvs[f][2], cube.face_uvs[f][3]]} for f in FACE_DIRS},
+                }
+                for cube in bone.cubes
+            ]
+        bones_out.append(bobj)
+
+    geo = {
+        "format_version": "1.12.0",
+        "minecraft:geometry": [
+            {
+                "description": {
+                    "identifier": "geometry.atat.snowtrooper",
+                    "texture_width": st_w,
+                    "texture_height": st_h,
+                    "visible_bounds_width": 2,
+                    "visible_bounds_height": 3,
+                    "visible_bounds_offset": [0, 1.0, 0],
+                },
+                "bones": bones_out,
+            }
+        ],
+    }
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8")
+    print(f"[GEO] Wrote {geo_path.relative_to(ROOT_DIR)} (Snowtrooper, {len(bones_out)} bones, UV {util:.1f}%)")
+    print(f"[TEX] Wrote {tex_path.relative_to(ROOT_DIR)}")
+
+
+def generate_tow_cable_icon(out_path: Path) -> None:
+    """Generate a crisp 16x16 vanilla pixel-art Harpoon Tow Cable icon."""
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+
+    dark = (42, 46, 52, 255)
+    steel = (118, 126, 136, 255)
+    light = (190, 198, 206, 255)
+    cable = (152, 158, 166, 255)
+    cable_sh = (82, 88, 96, 255)
+    accent = (228, 66, 48, 255)
+    accent_hi = (255, 134, 96, 255)
+
+    # Coiled metallic tow-cable loop (bottom-left to center)
+    loop_pts = [
+        (3, 12), (4, 13), (5, 13), (6, 13), (7, 12), (8, 11),
+        (8, 10), (7, 9), (6, 9), (5, 9), (4, 10), (3, 11),
+        (2, 10), (2, 9), (3, 8), (4, 7), (5, 7), (6, 7),
+        (7, 8), (8, 8), (9, 7), (10, 6),
+    ]
+    for x, y in loop_pts:
+        px[x, y] = cable if (x + y) % 2 == 0 else cable_sh
+    # Highlight glints on cable coil
+    for x, y in ((4, 12), (6, 10), (4, 8), (9, 7)):
+        px[x, y] = light
+
+    # Magnetic harpoon grapple head (top-right diagonal)
+    harpoon_body = [(10, 5), (11, 4), (12, 3), (13, 2)]
+    for x, y in harpoon_body:
+        px[x, y] = light
+    # Barbed prongs
+    for x, y in ((9, 4), (10, 3), (11, 2), (12, 4), (13, 3), (13, 4), (12, 5), (11, 6)):
+        px[x, y] = steel
+    for x, y in ((8, 3), (14, 1), (14, 2), (13, 1), (12, 6)):
+        px[x, y] = dark
+    # Red magnetic lock beacon on grapple collar
+    px[10, 5] = accent
+    px[11, 5] = accent_hi
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, "PNG")
+    print(f"[ICO] Wrote {out_path.relative_to(ROOT_DIR)} (16x16 tow cable icon)")
+
+
 def main() -> None:
     builder = build_atat_geometry()
     validate_hierarchy(builder)
@@ -1607,6 +1911,16 @@ def main() -> None:
     print(f"[UV]  Packed {TEX_W}x{TEX_H} atlas cleanly with 0 overlaps ({util:.1f}% texel utilization).")
 
     export_geo_json(builder, RP_MODEL_PATH)
+    generate_hitbox_geo_json(ROOT_DIR / "resource_pack" / "models" / "entity" / "atat_hitbox.geo.json")
+    generate_laser_assets(
+        ROOT_DIR / "resource_pack" / "models" / "entity" / "atat_laser.geo.json",
+        ROOT_DIR / "resource_pack" / "textures" / "entity" / "atat_laser.png",
+    )
+    generate_snowtrooper_assets(
+        ROOT_DIR / "resource_pack" / "models" / "entity" / "snowtrooper.geo.json",
+        ROOT_DIR / "resource_pack" / "textures" / "entity" / "snowtrooper.png",
+    )
+    generate_tow_cable_icon(ROOT_DIR / "resource_pack" / "textures" / "items" / "tow_cable.png")
     generate_texture(builder, RP_TEX_PATH)
     print(f"[TEX] Wrote {RP_TEX_PATH.relative_to(ROOT_DIR)}")
 

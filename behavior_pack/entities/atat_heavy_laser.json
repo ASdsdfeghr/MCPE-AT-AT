@@ -1,0 +1,53 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "atat:heavy_laser",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "components": {
+      "minecraft:collision_box": {
+        "width": 0.4,
+        "height": 0.4
+      },
+      "minecraft:projectile": {
+        "power": 2.4,
+        "gravity": 0.0,
+        "inertia": 1.0,
+        "liquid_inertia": 1.0,
+        "angle_offset": 0.0,
+        "uncertainty_base": 0.0,
+        "uncertainty_multiplier": 0.0,
+        "anchor": 1,
+        "should_bounce": false,
+        "hit_sound": "random.explode",
+        "on_hit": {
+          "impact_damage": {
+            "damage": 16,
+            "knockback": true,
+            "semi_random_diff_damage": false,
+            "destroy_on_hit": true
+          },
+          "remove_on_hit": {}
+        }
+      },
+      "minecraft:physics": {
+        "has_collision": true,
+        "has_gravity": false
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:conditional_bandwidth_optimization": {
+        "default_values": {
+          "max_optimized_distance": 96.0,
+          "max_dropped_ticks": 2,
+          "use_motion_prediction_hints": true
+        }
+      }
+    }
+  }
+}
